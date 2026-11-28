@@ -68,6 +68,8 @@ export default function Header() {
     { href: `/${locale}/surveillance`, label: locale === "fa" ? "هشدار زودهنگام" : "Early warning", active: path.startsWith(`/${locale}/surveillance`) },
     { href: `/${locale}/viz`, label: locale === "fa" ? "نمودارهای زنده" : "Live charts", active: path.startsWith(`/${locale}/viz`) },
     { href: `/${locale}/learn`, label: locale === "fa" ? "آموزش" : "Learn", active: path.startsWith(`/${locale}/learn`) },
+    { href: `/${locale}/student-hub`, label: locale === "fa" ? "مرکز یادگیری" : "Student hub", active: path.startsWith(`/${locale}/student-hub`) },
+    { href: `/${locale}/contribute`, label: locale === "fa" ? "مشارکت" : "Contribute", active: path.startsWith(`/${locale}/contribute`) },
     { href: `/${locale}/compare`, label: t("nav_compare"), active: path.startsWith(`/${locale}/compare`) },
     { href: `/${locale}/tools`, label: locale === "fa" ? "ابزارها" : "Tools", active: path.startsWith(`/${locale}/tools`) },
     { href: `/${locale}/data`, label: locale === "fa" ? "داده و مجوزها" : "Data & API", active: path.startsWith(`/${locale}/data`) },

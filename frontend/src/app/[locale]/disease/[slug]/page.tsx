@@ -1,19 +1,5 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import Explorer from "@/components/Explorer";
-
-function Inner() {
-  const { slug } = useParams<{ slug: string }>();
-  const sp = useSearchParams();
-  return <Explorer key={slug} fixedDisease={slug} initialCountry={sp.get("country") ?? undefined} />;
-}
-
-export default function DiseasePage() {
-  return (
-    <Suspense fallback={null}>
-      <Inner />
-    </Suspense>
-  );
-}
+import type { Metadata } from "next";
+import DiseaseClient from "@/components/DiseaseClient";
+const catalogue:Record<string,{en:string;fa:string;icd:string}>={"tuberculosis":{en:"Tuberculosis",fa:"سل",icd:"A15–A19"},"hiv-aids":{en:"HIV/AIDS",fa:"HIV و ایدز",icd:"B20–B24"},malaria:{en:"Malaria",fa:"مالاریا",icd:"B50–B54"},cholera:{en:"Cholera",fa:"وبا",icd:"A00"},"covid-19":{en:"COVID-19",fa:"COVID-19",icd:"U07.1"},measles:{en:"Measles",fa:"سرخک",icd:"B05"},dengue:{en:"Dengue",fa:"تب دنگی",icd:"A90–A91"},mpox:{en:"Mpox",fa:"ام‌پاکس",icd:"B04"},influenza:{en:"Influenza",fa:"آنفلوانزا",icd:"J09–J11"},diabetes:{en:"Diabetes mellitus",fa:"دیابت",icd:"E10–E14"},stroke:{en:"Stroke",fa:"سکته مغزی",icd:"I60–I69"},hypertension:{en:"Hypertension",fa:"فشارخون",icd:"I10–I15"},malignancy:{en:"Cancer",fa:"سرطان",icd:"—"},"breast-cancer":{en:"Breast cancer",fa:"سرطان پستان",icd:"C50"},"lung-cancer":{en:"Lung cancer",fa:"سرطان ریه",icd:"C33–C34"},copd:{en:"COPD",fa:"بیماری انسدادی مزمن ریه",icd:"J40–J44"},asthma:{en:"Asthma",fa:"آسم",icd:"J45–J46"},"hepatitis-b":{en:"Hepatitis B",fa:"هپاتیت B",icd:"B16"},"hepatitis-c":{en:"Hepatitis C",fa:"هپاتیت C",icd:"B17.1/B18.2"},rabies:{en:"Rabies",fa:"هاری",icd:"A82"},"typhoid-fever":{en:"Typhoid fever",fa:"حصبه",icd:"A01"}};
+export async function generateMetadata({params}:{params:Promise<{locale:string;slug:string}>}):Promise<Metadata>{const {locale,slug}=await params;const item=catalogue[slug];const name=item?(locale==="fa"?item.fa:item.en):slug.replace(/-/g," ");const fa=locale!=="en";const title=fa?`${name} | داده‌های اپیدمیولوژیک | اطلس سلامت جهانی`:`${name} Epidemiological Data | Global Health Atlas`;const description=fa?`کاوش داده‌های ${name}، شاخص‌ها، روندها و اطلاعات کشورها. منابع و محدودیت‌های داده در اطلس سلامت جهانی.`:`Explore ${name} epidemiological data, indicators, trends and country-level information with source and limitation context.`;return {title,description,alternates:{canonical:`https://global-health-nu.vercel.app/${fa?"fa":"en"}/disease/${slug}`}};}
+export default async function DiseasePage({params}:{params:Promise<{locale:string;slug:string}>}){const {locale,slug}=await params;const fa=locale!=="en";const item=catalogue[slug];const name=item?(fa?item.fa:item.en):slug.replace(/-/g," ");return <><section className="shell page prose"><h1>{fa?`داده‌های اپیدمیولوژیک ${name}`:`${name} epidemiological profile`}</h1><p>{fa?`این صفحه داده‌های اپیدمیولوژیک بارگذاری‌شده درباره ${name} را برای کاوش و بررسی روندها ارائه می‌کند. تعریف سنجه، سال، منبع و نوع داده را در خروجی‌ها بررسی کنید.`:`Explore loaded epidemiological data and trends for ${name}. Check measure definitions, data years, source attribution and data types in the results.`}</p><p>{fa?"پوشش داده‌ها ممکن است ناقص یا متفاوت میان کشورها باشد؛ داده مفقود به معنای صفر نیست و این صفحه جایگزین راهنمای بالینی نیست.":"Coverage may be incomplete or differ between countries. Missing data are not zero, and this page is not clinical guidance."}</p></section><DiseaseClient/></>;}

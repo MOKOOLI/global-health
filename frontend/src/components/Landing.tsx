@@ -138,6 +138,8 @@ export default function Landing() {
             { href: "tools", icon: "⌘", title: L === "fa" ? "ابزارهای پژوهشی" : "Research tools", detail: L === "fa" ? "محاسبات و ابزارهای کاربردی برای پژوهش سلامت." : "Practical calculators and tools for health research." },
             { href: "viz", icon: "▥", title: L === "fa" ? "نمودار و تحلیل" : "Charts & analysis", detail: L === "fa" ? "روندها و نمایه‌های بصری داده‌های بارگذاری‌شده." : "Visual views of trends in loaded datasets." },
             { href: "data", icon: "⌗", title: L === "fa" ? "داده و منابع" : "Data & sources", detail: L === "fa" ? "منابع، مجوزها، پوشش و دسترسی داده." : "Sources, licences, coverage and data access." },
+            { href: "student-hub", icon: "✦", title: L === "fa" ? "مرکز یادگیری" : "Student hub", detail: L === "fa" ? "سواد داده سلامت، اپیدمیولوژی و خواندن نمودار." : "Health-data literacy, epidemiology and chart reading." },
+            { href: "contribute", icon: "↗", title: L === "fa" ? "مشارکت جهانی" : "Contribute", detail: L === "fa" ? "گزارش خطا، ترجمه و بازبینی علمی." : "Report issues, translate and review." },
           ].map((item) => (
             <Link href={`/${locale}/${item.href}`} className="discovery-card" key={item.href}>
               <span className="discovery-icon" aria-hidden="true">{item.icon}</span>

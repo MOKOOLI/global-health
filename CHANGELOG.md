@@ -23,3 +23,4 @@
 - Added sitemap.xml and robots.txt route generators; API routes are disallowed from crawling.
 - Added a visible localized FAQ section to the homepage to answer core product and data-source questions in page content.
 - No data pipeline, surveillance algorithm, thresholds or source datasets were modified.
+\n\n## Public-benefit expansion\n- Student hub/data literacy, contribution pathways, SEO metadata for disease and country profiles, curated sitemap entries, navigation and homepage access links.\n
