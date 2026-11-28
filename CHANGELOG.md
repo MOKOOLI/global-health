@@ -16,3 +16,10 @@
 - 126 diseases in the catalogue.
 - Coverage line (countries and share of world population) and SVG map export with embedded caption.
 - Hepatitis B/C prevalence dropped: WHO publishes only regional (not country) estimates for them.
+
+## SEO and discoverability pass (2026-11-28)
+- Localized metadata for Persian and English pages, with descriptive titles, descriptions, keyword hints, canonical URLs and language alternates.
+- Open Graph and Twitter summary metadata.
+- Added sitemap.xml and robots.txt route generators; API routes are disallowed from crawling.
+- Added a visible localized FAQ section to the homepage to answer core product and data-source questions in page content.
+- No data pipeline, surveillance algorithm, thresholds or source datasets were modified.

@@ -32,6 +32,12 @@ const C = {
       ["روش باز و محدودیت‌ها روشن", "همه‌ی فرمول‌ها و آزمون‌های گذشته‌نگر مستندند؛ پیش‌بینی‌ای که از روش ساده بهتر نیست، همین را می‌گوید."],
     ],
     notDiag: "این سایت ابزار تشخیص یا درمان نیست.",
+    faqTitle: "درباره اطلس سلامت جهانی",
+    faq: [
+      ["در اطلس سلامت جهانی چه چیزی می‌توان کاوش کرد؟", "داده‌های بیماری و روندهای اپیدمیولوژیک را بررسی کنید، سیگنال‌های پایش آماری را ببینید، کشورها را مقایسه کنید و از ابزارهای پژوهشی استفاده کنید."],
+      ["آیا سیگنال‌های پایش، اعلام رسمی شیوع هستند؟", "خیر. این سیگنال‌ها شاخص‌های آماری برای بررسی بیشترند، نه اعلام رسمی، تشخیص یا پیش‌بینی. برای اطلاعیه‌های رسمی به مراجع سلامت مراجعه کنید."],
+      ["داده‌ها از چه منابعی می‌آیند؟", "اطلس اطلاعات منابع، نوع داده، مجوزها و محدودیت‌های روش‌شناختی را در صفحات داده و روش‌ها مستند می‌کند."],
+    ],
   },
   en: {
     h1: "Every country, every disease, at a glance.",
@@ -56,6 +62,12 @@ const C = {
       ["Open method, stated limits", "Formulas and back-tests are documented; a forecast that does not beat a simple method says so."],
     ],
     notDiag: "This site is not a diagnostic or treatment tool.",
+    faqTitle: "About Global Health Atlas",
+    faq: [
+      ["What can I explore in Global Health Atlas?", "Explore disease data and epidemiological trends, review statistical surveillance signals, compare countries and use research-oriented tools."],
+      ["Are surveillance signals official outbreak declarations?", "No. Signals are statistical indicators for further review, not official declarations, diagnoses or predictions. Consult public-health authorities for official notices."],
+      ["Where do the data come from?", "The Atlas documents source information, data types, licences and methodological limitations alongside its data and methods pages."],
+    ],
   },
 };
 
@@ -126,6 +138,16 @@ export default function Landing() {
             <h2>{p.t}</h2>
             <p>{p.d}</p>
           </Link>
+        ))}
+      </section>
+
+      <section className="shell prose" aria-labelledby="atlas-faq-heading">
+        <h2 id="atlas-faq-heading">{t.faqTitle}</h2>
+        {t.faq.map(([question, answer]) => (
+          <article key={question}>
+            <h3>{question}</h3>
+            <p>{answer}</p>
+          </article>
         ))}
       </section>
 
