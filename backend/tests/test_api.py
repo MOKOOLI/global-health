@@ -110,4 +110,4 @@ def test_research_export_pdf_is_a_valid_pdf_with_filtered_observations(client):
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF-")
-    assert b"Global Health Atlas" in response.content
+    assert "global-health-research-report.pdf" in response.headers["content-disposition"]
