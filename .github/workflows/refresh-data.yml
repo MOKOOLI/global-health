@@ -1,9 +1,8 @@
 name: Refresh data
-# Free scheduler for the live feeds. Requires the DATABASE_URL repository secret
-# to point to the same dedicated PostgreSQL database used by the API.
+# Free scheduler for the live feeds. Requires the dedicated Global Health DATABASE_URL secret.
 on:
   schedule:
-    - cron: "17 3 * * *"      # every day, 03:17 UTC
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       only:
@@ -11,13 +10,17 @@ on:
         required: false
         type: string
 
-concurrency: { group: refresh-data, cancel-in-progress: false }
+concurrency:
+  group: refresh-data
+  cancel-in-progress: false
 
 jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    defaults: { run: { working-directory: backend } }
+    defaults:
+      run:
+        working-directory: backend
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
@@ -25,15 +28,18 @@ jobs:
       - name: Validate database configuration
         run: |
           if [ -z "${DATABASE_URL:-}" ]; then
-            echo "::error::The DATABASE_URL repository secret is missing or empty. Configure it with the dedicated Global Health PostgreSQL connection string; do not use another application's database."
+            echo "::error::The DATABASE_URL repository secret is missing or empty. Configure the dedicated Global Health PostgreSQL URL; never use another application's database."
             exit 1
           fi
-      - name: Build a source-compliant versioned snapshot\n        if: always()\n        run: python -m etl.run snapshot --out ../atlas-snapshot\n      - name: Archive checksummed data snapshot\n        if: always()\n        uses: actions/upload-artifact@v4\n        with:\n          name: global-health-atlas-snapshot\n          path: atlas-snapshot/\n          retention-days: 30\n          if-no-files-found: warn\n          case "$DATABASE_URL" in
+          case "$DATABASE_URL" in
             postgres://*|postgresql://*|postgresql+psycopg://*) ;;
             *) echo "::error::DATABASE_URL must be a PostgreSQL connection URL."; exit 1 ;;
           esac
       - uses: actions/setup-python@v5
-        with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
       - name: Reference data (idempotent)
         run: python -m etl.run reference
@@ -46,3 +52,14 @@ jobs:
           else
             python -m etl.run live
           fi
+      - name: Build source-compliant versioned snapshot
+        if: ${{ always() && env.DATABASE_URL != '' }}
+        run: python -m etl.run snapshot --out ../atlas-snapshot
+      - name: Archive checksummed data snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-health-atlas-snapshot
+          path: atlas-snapshot/
+          retention-days: 30
+          if-no-files-found: warn
