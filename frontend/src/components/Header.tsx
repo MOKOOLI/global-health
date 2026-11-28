@@ -126,6 +126,7 @@ export default function Header() {
       { href: "about", label: t("nav_about") },
       { href: "contribute", label: locale === "fa" ? "مشارکت و گزارش خطا" : "Contribute & report" },
       { href: "trust", label: locale === "fa" ? "اعتماد و حریم خصوصی" : "Trust & privacy" },
+      { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
     ] },
   ];
 
