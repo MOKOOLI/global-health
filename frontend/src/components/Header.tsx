@@ -62,6 +62,25 @@ function SearchBox() {
 
 export default function Header() {
   const { locale, t } = useLocale();
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openGroup) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest(".primary-nav")) {
+        setOpenGroup(null);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenGroup(null);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [openGroup]);
   const path = usePathname() ?? `/${locale}`;
   const other = locale === "fa" ? "en" : "fa";
   const switched = path.replace(/^\/(fa|en)/, `/${other}`);
@@ -125,17 +144,37 @@ export default function Header() {
             <Link href={switched} className="lang" hrefLang={other} lang={other}>{t("switch_lang")}</Link>
           </div>
         </div>
-        <nav className="primary-nav" aria-label={locale === "fa" ? "ناوبری اصلی" : "Primary navigation"}>
+        <nav
+          className="primary-nav"
+          aria-label={locale === "fa" ? "ناوبری اصلی" : "Primary navigation"}
+          onMouseLeave={() => {
+            if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) setOpenGroup(null);
+          }}
+        >
           {groups.map((group) => {
             const active = activeGroup?.id === group.id;
             return (
-              <details className="nav-group" key={group.id}>
-                <summary className={active ? "nav-trigger is-active" : "nav-trigger"}>
+              <details
+                className="nav-group"
+                key={group.id}
+                open={openGroup === group.id}
+                onMouseEnter={() => {
+                  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) setOpenGroup(group.id);
+                }}
+              >
+                <summary
+                  className={active ? "nav-trigger is-active" : "nav-trigger"}
+                  aria-expanded={openGroup === group.id}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setOpenGroup((current) => current === group.id ? null : group.id);
+                  }}
+                >
                   {group.label}<span className="nav-chevron" aria-hidden="true">⌄</span>
                 </summary>
                 <div className="nav-panel">
                   {group.items.map((item) => (
-                    <Link key={item.href} href={`/${locale}/${item.href}`} aria-current={isActive(item.href) ? "page" : undefined} className={isActive(item.href) ? "nav-link is-current" : "nav-link"}>
+                    <Link key={item.href} href={`/${locale}/${item.href}`} onClick={() => setOpenGroup(null)} aria-current={isActive(item.href) ? "page" : undefined} className={isActive(item.href) ? "nav-link is-current" : "nav-link"}>
                       {item.label}
                     </Link>
                   ))}
