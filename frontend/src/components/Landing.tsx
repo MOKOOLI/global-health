@@ -143,6 +143,9 @@ export default function Landing() {
             { href: "coverage", icon: "▤", title: L === "fa" ? "ماتریس پوشش" : "Coverage matrix", detail: L === "fa" ? "میزان پوشش کشورها، سال‌ها و ردیف‌های داده." : "Country, time and record coverage." },
             { href: "research-workspace", icon: "⌘", title: L === "fa" ? "فضای پژوهش" : "Research workspace", detail: L === "fa" ? "انتخاب شاخص و فیلتر و دریافت CSV پژوهشی." : "Filter indicators and download research CSV." },
             { href: "data-quality", icon: "✓", title: L === "fa" ? "بررسی کیفیت داده" : "Data quality", detail: L === "fa" ? "بررسی‌های خودکار و محدودیت‌های داده." : "Automated screening and data limitations." },
+            { href: "reproducibility", icon: "↺", title: L === "fa" ? "بازتولید تحلیل" : "Reproducibility", detail: L === "fa" ? "ثبت تنظیمات و استناد پیشنهادی تحلیل." : "Capture analysis settings and a suggested citation." },
+            { href: "review-workflow", icon: "⚑", title: L === "fa" ? "بازبینی علمی" : "Scientific review", detail: L === "fa" ? "مشارکت شفاف در بازبینی منابع و روش‌ها." : "Contribute to source and method review." },
+            { href: "concept-explorer", icon: "◇", title: L === "fa" ? "کاوش مفهومی" : "Concept explorer", detail: L === "fa" ? "مسیرهای یادگیری میان داده، روش و منابع." : "Learning paths across data, methods and sources." },
           ].map((item) => (
             <Link href={`/${locale}/${item.href}`} className="discovery-card" key={item.href}>
               <span className="discovery-icon" aria-hidden="true">{item.icon}</span>

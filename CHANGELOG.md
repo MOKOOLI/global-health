@@ -46,3 +46,9 @@
 - Added bilingual Research Studio, Gap Observatory, export builder, evidence catalogue tracker, trend table explorer, Academy mini-lesson, and collaboration route.
 - Navigation and sitemap expanded.
 - Features use existing API data; trend display is descriptive and not outbreak detection.
+
+## Public Benefit Integrity Layer (2026-11-28)
+- Added analysis configuration/citation sharing (no claims of result persistence or complete reproducibility).
+- Added contribution/review workflow routed through GitHub, with privacy warning and no patient data.
+- Added conceptual navigation explorer, explicitly not a causal/knowledge inference graph.
+- Updated homepage pathways, navigation and sitemap.

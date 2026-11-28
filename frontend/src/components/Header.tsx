@@ -84,6 +84,9 @@ export default function Header() {
     { href: `/${locale}/trend-explorer`, label: locale === "fa" ? "کاوش روند" : "Trend explorer", active: path.startsWith(`/${locale}/trend-explorer`) },
     { href: `/${locale}/academy`, label: locale === "fa" ? "آکادمی" : "Academy", active: path.startsWith(`/${locale}/academy`) },
     { href: `/${locale}/collaboration`, label: locale === "fa" ? "همکاری علمی" : "Collaboration", active: path.startsWith(`/${locale}/collaboration`) },
+    { href: `/${locale}/reproducibility`, label: locale === "fa" ? "بازتولید پژوهش" : "Reproducibility", active: path.startsWith(`/${locale}/reproducibility`) },
+    { href: `/${locale}/review-workflow`, label: locale === "fa" ? "بازبینی علمی" : "Scientific review", active: path.startsWith(`/${locale}/review-workflow`) },
+    { href: `/${locale}/concept-explorer`, label: locale === "fa" ? "کاوش مفهومی" : "Concept explorer", active: path.startsWith(`/${locale}/concept-explorer`) },
     { href: `/${locale}/about`, label: t("nav_about"), active: path.startsWith(`/${locale}/about`) },
   ];
   return (
