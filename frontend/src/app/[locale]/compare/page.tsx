@@ -19,7 +19,7 @@ function downloadComparison(indicator: string, series: TrendSeries[], indicatorN
       point.low ?? "", point.high ?? "", point.quality
     ]))
   ];
-  const csv = "\\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+  const csv = "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
@@ -126,7 +126,7 @@ export default function ComparePage() {
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
-        <button type="button" className="button secondary" onClick={() => { setFromYear(""); setToYear(""); setIsos(["IRN","DEU","IND"]); }}>
+        <button type="button" style={{padding:"10px 14px",border:"1px solid var(--border, #cbd5e1)",borderRadius:10,background:"transparent",cursor:"pointer"}} onClick={() => { setFromYear(""); setToYear(""); setIsos(["IRN","DEU","IND"]); }}>
           {fa ? "بازنشانی مقایسه" : "Reset comparison"}
         </button>
       </div>
@@ -157,7 +157,7 @@ export default function ComparePage() {
                 <h2>{fa ? "مقایسه روند کشورها" : "Country trend comparison"}</h2>
                 <p className="muted small">{trend.data.indicator.name} · {fa ? "منبع" : "Source"}: {trend.data.indicator.source.name}</p>
               </div>
-              <button type="button" className="button" disabled={!summaries.some(s => s.points.length)}
+              <button type="button" style={{padding:"10px 14px",border:"1px solid var(--border, #cbd5e1)",borderRadius:10,background:"var(--surface, #fff)",cursor:"pointer"}} disabled={!summaries.some(s => s.points.length)}
                 onClick={() => downloadComparison(indicator, selectedSeries, trend.data!.indicator.name)}>
                 {fa ? "دریافت CSV" : "Download CSV"}
               </button>
