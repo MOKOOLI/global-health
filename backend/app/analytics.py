@@ -150,6 +150,47 @@ def forecast_holt(years: list[int], values: list[float], horizon: int = 5) -> di
     return dict(method="damped Holt", points=out)
 
 
+
+def trend_diagnostics(years: list[int], values: list[float]) -> dict:
+    """Return transparent exploratory diagnostics for one ordered annual series.
+
+    The linear-model p-value is a normal-approximation screening statistic, not a
+    confirmatory inferential result. No missing values are imputed.
+    """
+    if len(years) != len(values):
+        return {"available": False, "reason": "year_value_length_mismatch"}
+    if len(years) < 5:
+        return {"available": False, "reason": "at_least_5_observations_required"}
+    if any(years[i] >= years[i + 1] for i in range(len(years) - 1)):
+        return {"available": False, "reason": "years_must_be_strictly_increasing"}
+    y = np.asarray(values, dtype=float)
+    if not np.isfinite(y).all():
+        return {"available": False, "reason": "non_finite_values_not_supported"}
+
+    model = linear_trend(years, values, min_points=5)
+    if model is None:
+        return {"available": False, "reason": "insufficient_year_variation"}
+    anomalies = yoy_anomalies(years, values)
+    shift = change_point(years, values)
+    return {
+        "available": True,
+        "n": len(years),
+        "year_start": int(years[0]),
+        "year_end": int(years[-1]),
+        "linear_trend": {
+            "method": "ordinary_least_squares",
+            "slope_per_year": model.slope,
+            "slope_pct_of_mean_per_year": model.slope_pct,
+            "r_squared": model.r2,
+            "p_value_approx": model.p_approx,
+            "direction": model.direction,
+            "p_value_note": "Normal-approximation screening statistic; not a confirmatory test, and serial correlation or changing measurement methods may invalidate simple-model assumptions.",
+        },
+        "anomalies": anomalies,
+        "level_shift": shift,
+        "methods_note": "Exploratory diagnostics on observed annual values only. No imputation, causal inference, age-standardisation adjustment, or correction for serial correlation is performed.",
+    }
+
 def percentile_rank(value: float, population: list[float]) -> float:
     arr = np.asarray(population, float)
     return float((arr < value).sum() + 0.5 * (arr == value).sum()) / len(arr) * 100.0
