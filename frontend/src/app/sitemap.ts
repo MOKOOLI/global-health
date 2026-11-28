@@ -5,7 +5,7 @@ const routes = [
   "", "explore", "surveillance", "compare", "viz", "learn", "student-hub",
   "tools", "about", "resources", "trust", "ask", "contribute", "api-guide",
   "coverage", "data-dictionary", "provenance", "research-report", "research-workspace", "data-quality", "research-studio",
-  "data-gap-observatory", "research-export-builder", "evidence-tracker",
+  "data-gap-observatory", "research-export-builder", "evidence-tracker", "research-intelligence",
   "trend-explorer", "academy", "collaboration", "reproducibility",
   "review-workflow", "concept-explorer"
 ] as const;
