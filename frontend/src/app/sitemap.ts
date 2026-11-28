@@ -4,7 +4,7 @@ const BASE = "https://global-health-nu.vercel.app";
 const routes = [
   "", "explore", "surveillance", "compare", "viz", "learn", "student-hub",
   "tools", "about", "resources", "trust", "ask", "contribute", "api-guide",
-  "coverage", "data-dictionary", "provenance", "research-report", "research-workspace", "data-quality", "research-studio",
+  "coverage", "data-dictionary", "provenance", "research-report", "research-workspace", "data-quality", "research-studio", "research-intelligence",
   "data-gap-observatory", "research-export-builder", "evidence-tracker",
   "trend-explorer", "academy", "collaboration", "reproducibility",
   "review-workflow", "concept-explorer"
