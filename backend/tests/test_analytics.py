@@ -57,3 +57,32 @@ def test_llm_number_validation():
     assert validate("Iran had 12.5 per 100,000 in 2021, ranking 40 of 180.", src)
     assert not validate("Iran had 99 per 100,000 in 2021.", src)
     assert validate("ایران در سال ۲۰۲۱ مقدار ۱۲٫۵ داشت.", src)
+
+
+
+def test_trend_diagnostics_reports_exploratory_linear_trend():
+    years = list(range(2000, 2016))
+    values = [10 + 2 * i for i in range(len(years))]
+    result = A.trend_diagnostics(years, values)
+    assert result["available"] is True
+    assert result["n"] == 16
+    assert result["linear_trend"]["direction"] == "increasing"
+    assert result["linear_trend"]["slope_per_year"] == 2
+    assert result["linear_trend"]["r_squared"] > 0.99
+    assert "not a confirmatory test" in result["linear_trend"]["p_value_note"]
+
+
+def test_trend_diagnostics_flags_level_shift_without_imputing():
+    years = list(range(2000, 2020))
+    values = [10.0] * 10 + [25.0] * 10
+    result = A.trend_diagnostics(years, values)
+    assert result["available"] is True
+    assert result["level_shift"]["year"] == 2010
+    assert result["level_shift"]["shift_pct"] == 150.0
+    assert result["anomalies"]
+
+
+def test_trend_diagnostics_rejects_invalid_or_sparse_series():
+    assert A.trend_diagnostics([2000, 2001], [1, 2])["available"] is False
+    assert A.trend_diagnostics([2000, 2002, 2001, 2003, 2004], [1, 2, 3, 4, 5])["reason"] == "years_must_be_strictly_increasing"
+    assert A.trend_diagnostics([2000, 2001, 2002, 2003, 2004], [1, 2, float("nan"), 4, 5])["reason"] == "non_finite_values_not_supported"
