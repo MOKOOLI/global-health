@@ -7,7 +7,7 @@ const REPO = "https://github.com/MOKOOLI";
 const C = {
   fa: {
     title: "اعتماد، حریم خصوصی و شرایط استفاده",
-    note: "این صفحه یادداشت کاری اپراتور است و مشاوره‌ی حقوقی نیست. بخش‌های داخل [کروشه] باید پیش از انتشار عمومی تکمیل شوند.",
+    note: "این صفحه خلاصه‌ای از محدودیت‌ها و رویه‌های اعلام‌شده اطلس است و مشاوره حقوقی محسوب نمی‌شود. اطلاعات تماس و راهبری علمی تا زمان تأیید رسمی منتشر نشده‌اند.",
     s: [
       ["شرایط استفاده", ["داده‌ها فقط برای اطلاع‌رسانی اپیدمیولوژیک‌اند، نه تشخیص یا تصمیم درمانی. هر عدد با منبع، مجوز و نوع داده (گزارش‌شده، برآورد، مدل‌سازی، ساختگی) نمایش داده می‌شود.",
         "سیگنال‌های هشدار زودهنگام تحلیل آماریِ شمارش‌های گزارش‌شده‌اند، نه اعلام رسمی WHO یا هیچ مرجع دیگر و نه پیش‌بینی پاندمی‌ی نوپدید.",
@@ -24,12 +24,12 @@ const C = {
         "بسیاری از اعداد برآوردهای مدل‌اند (مثلاً GBD) و بازه‌ی عدم‌قطعیت دارند؛ مقایسه‌ی کشورها بدون استانداردسازی سنی گمراه‌کننده است (ابزار ASR).",
         "انگلیس، اسکاتلند و… جدا نیستند؛ داده در سطح بریتانیا است. داده‌ی زیرملی هنوز وجود ندارد."]],
       ["گزارش خطا", [`اگر عددی نادرست یا قدیمی دیدید، در GitHub یک Issue بسازید (${REPO}) و نشانی صفحه، شاخص و سال را بنویسید. خطاهای داده را در اولویت بررسی می‌کنیم.`]],
-      ["راهبری و تماس", ["[نام و وابستگی اپراتور/مسئول محتوا]", "[ایمیل تماس]", "[هیئت مشورتی علمی: هنوز تشکیل نشده است]"]],
+      ["راهبری و تماس", ["اطلاعات مسئولیت و وابستگی سازمانی هنوز به‌صورت عمومی تأیید و منتشر نشده است.", "هیئت مشورتی علمی رسمی در حال حاضر معرفی نشده است."]],
     ],
   },
   en: {
     title: "Trust, privacy and terms",
-    note: "This page is the operator's working draft, not legal advice. Items in [brackets] must be completed before public launch.",
+    note: "This page summarizes the Atlas's stated limitations and practices; it is not legal advice. Governance and contact details are not published until formally verified.",
     s: [
       ["Terms of use", ["The data are for epidemiological information only, not diagnosis or treatment decisions. Every number shows its source, licence and data type (reported, estimated, modeled, synthetic).",
         "Early-warning signals are statistical analyses of reported counts. They are not an official declaration by WHO or any authority, and not a prediction of a novel pandemic.",
@@ -46,7 +46,7 @@ const C = {
         "Many numbers are model estimates (e.g. GBD) with uncertainty intervals; comparing countries without age standardisation misleads (see the ASR tool).",
         "England, Scotland and so on are not separate; data are at UK level. There is no subnational data yet."]],
       ["Report an error", [`If a number looks wrong or outdated, open an issue on GitHub (${REPO}) with the page, indicator and year. Data errors get priority.`]],
-      ["Governance and contact", ["[Operator name and affiliation / content owner]", "[Contact email]", "[Scientific advisory board: not yet formed]"]],
+      ["Governance and contact", ["The operator name and institutional affiliation have not yet been publicly verified.", "No formal scientific advisory board is currently listed."]],
     ],
   },
 };
