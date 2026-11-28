@@ -91,6 +91,7 @@ export default function Header() {
       { href: "surveillance", label: locale === "fa" ? "پایش و هشدار زودهنگام" : "Surveillance & early warning" },
       { href: "viz", label: locale === "fa" ? "نمودارهای تعاملی" : "Interactive charts" },
       { href: "compare", label: t("nav_compare") },
+      { href: "regional-heatmap", label: locale === "fa" ? "نقشه حرارتی منطقه‌ای" : "Regional heatmap" },
       { href: "trend-explorer", label: locale === "fa" ? "کاوش روندها" : "Trend explorer" },
     ] },
     { id: "learn", label: locale === "fa" ? "یادگیری" : "Learn", items: [
