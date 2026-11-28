@@ -1,5 +1,6 @@
 name: Refresh data
-# Free scheduler for the live feeds. Needs one repository secret: DATABASE_URL (the same Postgres the API uses).
+# Free scheduler for the live feeds. Requires the DATABASE_URL repository secret
+# to point to the same dedicated PostgreSQL database used by the API.
 on:
   schedule:
     - cron: "17 3 * * *"      # every day, 03:17 UTC
@@ -8,6 +9,7 @@ on:
       only:
         description: "Run only this feed name from backend/etl/live_feeds.json (optional)"
         required: false
+        type: string
 
 concurrency: { group: refresh-data, cancel-in-progress: false }
 
@@ -20,15 +22,27 @@ jobs:
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate database configuration
+        run: |
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::The DATABASE_URL repository secret is missing or empty. Configure it with the dedicated Global Health PostgreSQL connection string; do not use another application's database."
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*|postgresql+psycopg://*) ;;
+            *) echo "::error::DATABASE_URL must be a PostgreSQL connection URL."; exit 1 ;;
+          esac
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements.txt }
       - run: pip install -r requirements.txt
       - name: Reference data (idempotent)
         run: python -m etl.run reference
       - name: Live feeds
+        env:
+          ONLY_FEED: ${{ inputs.only }}
         run: |
-          if [ -n "${{ github.event.inputs.only }}" ]; then
-            python -m etl.run live --only "${{ github.event.inputs.only }}"
+          if [ -n "${ONLY_FEED:-}" ]; then
+            python -m etl.run live --only "$ONLY_FEED"
           else
             python -m etl.run live
           fi
