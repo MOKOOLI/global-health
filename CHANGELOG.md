@@ -40,3 +40,9 @@
 - Added bilingual-facing data quality report page (`/[locale]/data-quality`).
 - Added CSV screening utility `backend/scripts/validate_dataset.py` for duplicate keys, missing source fields, numeric values and broad year checks.
 - Screening is explicitly not a scientific validation or clinical-use certification.
+
+
+## Next Atlas Suite (2026-11-28)
+- Added bilingual Research Studio, Gap Observatory, export builder, evidence catalogue tracker, trend table explorer, Academy mini-lesson, and collaboration route.
+- Navigation and sitemap expanded.
+- Features use existing API data; trend display is descriptive and not outbreak detection.

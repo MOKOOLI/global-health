@@ -77,6 +77,13 @@ export default function Header() {
     { href: `/${locale}/coverage`, label: locale === "fa" ? "پوشش داده" : "Coverage", active: path.startsWith(`/${locale}/coverage`) },
     { href: `/${locale}/research-workspace`, label: locale === "fa" ? "فضای پژوهش" : "Research workspace", active: path.startsWith(`/${locale}/research-workspace`) },
     { href: `/${locale}/data-quality`, label: locale === "fa" ? "کیفیت داده" : "Data quality", active: path.startsWith(`/${locale}/data-quality`) },
+    { href: `/${locale}/research-studio`, label: locale === "fa" ? "استودیوی پژوهش" : "Research Studio", active: path.startsWith(`/${locale}/research-studio`) },
+    { href: `/${locale}/data-gap-observatory`, label: locale === "fa" ? "شکاف داده" : "Data gaps", active: path.startsWith(`/${locale}/data-gap-observatory`) },
+    { href: `/${locale}/research-export-builder`, label: locale === "fa" ? "بسته پژوهشی" : "Research export", active: path.startsWith(`/${locale}/research-export-builder`) },
+    { href: `/${locale}/evidence-tracker`, label: locale === "fa" ? "ردیاب منابع" : "Source tracker", active: path.startsWith(`/${locale}/evidence-tracker`) },
+    { href: `/${locale}/trend-explorer`, label: locale === "fa" ? "کاوش روند" : "Trend explorer", active: path.startsWith(`/${locale}/trend-explorer`) },
+    { href: `/${locale}/academy`, label: locale === "fa" ? "آکادمی" : "Academy", active: path.startsWith(`/${locale}/academy`) },
+    { href: `/${locale}/collaboration`, label: locale === "fa" ? "همکاری علمی" : "Collaboration", active: path.startsWith(`/${locale}/collaboration`) },
     { href: `/${locale}/about`, label: t("nav_about"), active: path.startsWith(`/${locale}/about`) },
   ];
   return (
