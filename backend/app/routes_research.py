@@ -299,7 +299,7 @@ def research_export_pdf(indicators: str = Query(...), countries: str = '', year_
     data=[[Paragraph(f"<b>{h}</b>",styles["AtlasSmall"]) for h in headers]]
     for o,c,i,src in rows:
         vals=[c.iso3,c.name_en,i.code,str(o.year),o.sex,o.age_group,str(o.value),"" if o.low is None else str(o.low),"" if o.high is None else str(o.high),o.data_quality or "",src.name,"YES" if src.is_synthetic else ""]
-        data.append([Paragraph(escape(str(v))[:180],styles["AtlasSmall"]) for v in vals])
+        data.append([Paragraph(escape(str(v)[:180]),styles["AtlasSmall"]) for v in vals])
     widths=[13*mm,29*mm,34*mm,12*mm,12*mm,14*mm,17*mm,15*mm,15*mm,22*mm,35*mm,15*mm]
     table=Table(data,colWidths=widths,repeatRows=1)
     table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#173B57")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),.25,colors.HexColor("#CFD8E3")),("VALIGN",(0,0),(-1,-1),"TOP"),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F4F7FA")]),("LEFTPADDING",(0,0),(-1,-1),3),("RIGHTPADDING",(0,0),(-1,-1),3),("TOPPADDING",(0,0),(-1,-1),3),("BOTTOMPADDING",(0,0),(-1,-1),3)]))
