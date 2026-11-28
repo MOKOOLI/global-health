@@ -24,3 +24,7 @@
 - Added a visible localized FAQ section to the homepage to answer core product and data-source questions in page content.
 - No data pipeline, surveillance algorithm, thresholds or source datasets were modified.
 \n\n## Public-benefit expansion\n- Student hub/data literacy, contribution pathways, SEO metadata for disease and country profiles, curated sitemap entries, navigation and homepage access links.\n
+## Next roadmap update — Open API guide and catalogue-driven sitemap
+- Added bilingual API guide with public catalogue/search endpoints, CSV export, datapackage metadata and responsible-use guidance.
+- Added API guide to navigation and sitemap.
+- Sitemap now attempts to expand disease pages from the backend disease catalogue filtered to entries with indicators, and countries from backend catalogue; it falls back to conservative curated lists if unavailable during build.
