@@ -113,6 +113,7 @@ export default function Header() {
       { href: "data", label: locale === "fa" ? "داده و API" : "Data & API" },
       { href: "api-guide", label: locale === "fa" ? "راهنمای API" : "API guide" },
       { href: "coverage", label: locale === "fa" ? "پوشش داده" : "Data coverage" },
+      { href: "data-dictionary", label: locale === "fa" ? "فرهنگ شاخص‌ها" : "Data dictionary" },
       { href: "data-quality", label: locale === "fa" ? "کیفیت داده" : "Data quality" },
       { href: "data-gap-observatory", label: locale === "fa" ? "رصد شکاف داده" : "Data gap observatory" },
     ] },
