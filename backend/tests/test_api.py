@@ -75,3 +75,26 @@ def test_insights_templates_and_caveats(client):
 def test_insights_narrate_falls_back_without_ollama(client):
     i = client.get("/api/insights", params={"indicator": "demo-malaria-incidence", "country": "DEU", "narrate": True}).json()
     assert i["narrative"]["ai_generated"] is False and i["narrative"]["text"]
+
+
+def test_research_export_xlsx_contains_observations_sources_and_notes(client):
+    import io
+    from openpyxl import load_workbook
+
+    response = client.get("/api/research/export.xlsx", params={
+        "indicators": "demo-tuberculosis-incidence",
+        "countries": "DEU",
+        "year_from": 2020,
+        "year_to": 2022,
+    })
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    workbook = load_workbook(io.BytesIO(response.content), read_only=True)
+    assert {"Observations", "Export notes", "Sources"}.issubset(set(workbook.sheetnames))
+    sheet = workbook["Observations"]
+    assert sheet.max_row >= 2
+    headers = [cell.value for cell in next(sheet.iter_rows(min_row=1, max_row=1))]
+    assert "synthetic_flag" in headers
+    assert "source_license" in headers
+    notes = list(workbook["Export notes"].values)
+    assert any(row[0] == "Missing values" for row in notes)
