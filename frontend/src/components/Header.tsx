@@ -115,6 +115,7 @@ export default function Header() {
     { id: "data", label: locale === "fa" ? "داده و منابع" : "Data & sources", items: [
       { href: "data", label: locale === "fa" ? "داده و API" : "Data & API" },
       { href: "api-guide", label: locale === "fa" ? "راهنمای API" : "API guide" },
+      { href: "methodology", label: locale === "fa" ? "روش‌شناسی و استناد" : "Methods & citation" },
       { href: "coverage", label: locale === "fa" ? "پوشش داده" : "Data coverage" },
       { href: "data-dictionary", label: locale === "fa" ? "فرهنگ شاخص‌ها" : "Data dictionary" },
       { href: "data-quality", label: locale === "fa" ? "کیفیت داده" : "Data quality" },
