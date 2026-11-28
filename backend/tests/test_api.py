@@ -98,3 +98,16 @@ def test_research_export_xlsx_contains_observations_sources_and_notes(client):
     assert "source_license" in headers
     notes = list(workbook["Export notes"].values)
     assert any(row[0] == "Missing values" for row in notes)
+
+
+def test_research_export_pdf_is_a_valid_pdf_with_filtered_observations(client):
+    response = client.get("/api/research/export.pdf", params={
+        "indicators": "demo-tuberculosis-incidence",
+        "countries": "DEU",
+        "year_from": 2020,
+        "year_to": 2022,
+    })
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF-")
+    assert b"Global Health Atlas" in response.content
