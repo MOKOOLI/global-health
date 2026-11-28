@@ -1,0 +1,71 @@
+"""Read-only operations overview for maintainers.
+
+This endpoint intentionally exposes aggregate health/freshness metadata only:
+no secrets, database URLs, user identifiers, or write controls.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+from fastapi import APIRouter, Depends
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from .db import get_db
+from .models import Country, Disease, EtlRun, Indicator, Observation, OutbreakAlert, Source
+from .routes_extra import source_health
+from .routes_surv import _board_rows
+
+router = APIRouter(prefix="/api/ops")
+
+
+@router.get("/summary")
+def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
+    """Aggregate service/data freshness plus review-needed surveillance signals."""
+    counts = {
+        "countries": db.scalar(select(func.count()).select_from(Country)) or 0,
+        "diseases": db.scalar(select(func.count()).select_from(Disease)) or 0,
+        "indicators": db.scalar(select(func.count()).select_from(Indicator)) or 0,
+        "observations": db.scalar(select(func.count()).select_from(Observation)) or 0,
+        "sources": db.scalar(select(func.count()).select_from(Source)) or 0,
+        "outbreak_notices": db.scalar(select(func.count()).select_from(OutbreakAlert)) or 0,
+    }
+    jobs = source_health(db)["jobs"]
+    board = _board_rows("fa" if lang == "fa" else "en", db)
+    review_levels = {"watch", "single_country", "regional_outbreak", "multi_region_outbreak", "novel_spread", "pandemic_pattern"}
+    signals = []
+    for row in board:
+        pattern = row.get("pattern") or {}
+        level = pattern.get("level", "none")
+        if level in review_levels:
+            signals.append({
+                "disease": row.get("name"),
+                "slug": row.get("slug"),
+                "level": level,
+                "as_of": row.get("as_of"),
+                "weeks_behind_today": row.get("weeks_behind_today"),
+                "countries_to_review": len(row.get("top") or []),
+                "note": "Statistical surveillance signal only; not an official outbreak declaration or clinical diagnosis.",
+            })
+    signals.sort(key=lambda x: (x["level"] == "watch", x["weeks_behind_today"] or 0))
+    latest_run = db.scalar(select(EtlRun).order_by(EtlRun.id.desc()).limit(1))
+    try:
+        db.execute(text("select 1"))
+        database = "ready"
+    except Exception:  # noqa: BLE001
+        database = "unavailable"
+    return {
+        "generated_at": datetime.utcnow().isoformat(timespec="seconds") + "Z",
+        "database": database,
+        "counts": counts,
+        "source_jobs": jobs,
+        "signals_for_review": signals,
+        "latest_etl": ({
+            "job": latest_run.job,
+            "status": latest_run.status,
+            "started_at": latest_run.started_at.isoformat() if latest_run.started_at else None,
+            "finished_at": latest_run.finished_at.isoformat() if latest_run.finished_at else None,
+            "rows_written": latest_run.rows_written,
+        } if latest_run else None),
+        "safety_note": "Signals are exploratory statistical flags. Human review and source verification are required.",
+    }
