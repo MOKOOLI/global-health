@@ -8,6 +8,9 @@ import { useLocale } from "@/lib/i18n";
 import type { SearchResp } from "@/lib/types";
 import ThemeToggle from "./ThemeToggle";
 
+type NavItem = { href: string; label: string };
+type NavGroup = { id: string; label: string; items: NavItem[] };
+
 function SearchBox() {
   const { locale, t } = useLocale();
   const [q, setQ] = useState("");
@@ -15,7 +18,7 @@ function SearchBox() {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const id = setTimeout(() => setDebounced(q.trim()), 200);
+    const id = setTimeout(() => setDebounced(q.trim()), 220);
     return () => clearTimeout(id);
   }, [q]);
 
@@ -23,30 +26,30 @@ function SearchBox() {
   const has = data && (data.diseases.length > 0 || data.countries.length > 0);
 
   return (
-    <div className="search" onBlur={() => setTimeout(() => setOpen(false), 150)}>
+    <div className="search header-search" onBlur={() => setTimeout(() => setOpen(false), 150)}>
+      <label className="sr-only" htmlFor="atlas-global-search">{t("search_placeholder")}</label>
+      <span className="search-symbol" aria-hidden="true">⌕</span>
       <input
+        id="atlas-global-search"
         type="search"
         value={q}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOpen(true);
-        }}
+        onChange={(e) => { setQ(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)}
         placeholder={t("search_placeholder")}
-        aria-label={t("search_placeholder")}
+        autoComplete="off"
       />
       {open && debounced.length >= 2 && has && (
         <ul className="search-results">
           {data!.diseases.map((d) => (
             <li key={d.slug}>
-              <Link href={`/${locale}/disease/${d.slug}`} onClick={() => setQ("")}>
+              <Link href={`/${locale}/disease/${d.slug}`} onClick={() => { setQ(""); setOpen(false); }}>
                 {d.name} <span className="muted small">{d.icd10}</span>
               </Link>
             </li>
           ))}
           {data!.countries.map((c) => (
             <li key={c.iso3}>
-              <Link href={`/${locale}/country/${c.iso3}`} onClick={() => setQ("")}>
+              <Link href={`/${locale}/country/${c.iso3}`} onClick={() => { setQ(""); setOpen(false); }}>
                 {c.name} <span className="muted small">{c.iso3}</span>
               </Link>
             </li>
@@ -62,52 +65,85 @@ export default function Header() {
   const path = usePathname() ?? `/${locale}`;
   const other = locale === "fa" ? "en" : "fa";
   const switched = path.replace(/^\/(fa|en)/, `/${other}`);
-  const nav = [
-    { href: `/${locale}/explore`, label: t("nav_explore"), active: path.startsWith(`/${locale}/explore`) || path.startsWith(`/${locale}/disease`) || path.startsWith(`/${locale}/country`) },
-    { href: `/${locale}/ask`, label: locale === "fa" ? "پرسش" : "Ask", active: path.startsWith(`/${locale}/ask`) },
-    { href: `/${locale}/surveillance`, label: locale === "fa" ? "هشدار زودهنگام" : "Early warning", active: path.startsWith(`/${locale}/surveillance`) },
-    { href: `/${locale}/viz`, label: locale === "fa" ? "نمودارهای زنده" : "Live charts", active: path.startsWith(`/${locale}/viz`) },
-    { href: `/${locale}/learn`, label: locale === "fa" ? "آموزش" : "Learn", active: path.startsWith(`/${locale}/learn`) },
-    { href: `/${locale}/student-hub`, label: locale === "fa" ? "مرکز یادگیری" : "Student hub", active: path.startsWith(`/${locale}/student-hub`) },
-    { href: `/${locale}/contribute`, label: locale === "fa" ? "مشارکت" : "Contribute", active: path.startsWith(`/${locale}/contribute`) },
-    { href: `/${locale}/compare`, label: t("nav_compare"), active: path.startsWith(`/${locale}/compare`) },
-    { href: `/${locale}/tools`, label: locale === "fa" ? "ابزارها" : "Tools", active: path.startsWith(`/${locale}/tools`) },
-    { href: `/${locale}/data`, label: locale === "fa" ? "داده و مجوزها" : "Data & API", active: path.startsWith(`/${locale}/data`) },
-    { href: `/${locale}/api-guide`, label: locale === "fa" ? "راهنمای API" : "API guide", active: path.startsWith(`/${locale}/api-guide`) },
-    { href: `/${locale}/coverage`, label: locale === "fa" ? "پوشش داده" : "Coverage", active: path.startsWith(`/${locale}/coverage`) },
-    { href: `/${locale}/research-workspace`, label: locale === "fa" ? "فضای پژوهش" : "Research workspace", active: path.startsWith(`/${locale}/research-workspace`) },
-    { href: `/${locale}/data-quality`, label: locale === "fa" ? "کیفیت داده" : "Data quality", active: path.startsWith(`/${locale}/data-quality`) },
-    { href: `/${locale}/research-studio`, label: locale === "fa" ? "استودیوی پژوهش" : "Research Studio", active: path.startsWith(`/${locale}/research-studio`) },
-    { href: `/${locale}/data-gap-observatory`, label: locale === "fa" ? "شکاف داده" : "Data gaps", active: path.startsWith(`/${locale}/data-gap-observatory`) },
-    { href: `/${locale}/research-export-builder`, label: locale === "fa" ? "بسته پژوهشی" : "Research export", active: path.startsWith(`/${locale}/research-export-builder`) },
-    { href: `/${locale}/evidence-tracker`, label: locale === "fa" ? "ردیاب منابع" : "Source tracker", active: path.startsWith(`/${locale}/evidence-tracker`) },
-    { href: `/${locale}/trend-explorer`, label: locale === "fa" ? "کاوش روند" : "Trend explorer", active: path.startsWith(`/${locale}/trend-explorer`) },
-    { href: `/${locale}/academy`, label: locale === "fa" ? "آکادمی" : "Academy", active: path.startsWith(`/${locale}/academy`) },
-    { href: `/${locale}/collaboration`, label: locale === "fa" ? "همکاری علمی" : "Collaboration", active: path.startsWith(`/${locale}/collaboration`) },
-    { href: `/${locale}/reproducibility`, label: locale === "fa" ? "بازتولید پژوهش" : "Reproducibility", active: path.startsWith(`/${locale}/reproducibility`) },
-    { href: `/${locale}/review-workflow`, label: locale === "fa" ? "بازبینی علمی" : "Scientific review", active: path.startsWith(`/${locale}/review-workflow`) },
-    { href: `/${locale}/concept-explorer`, label: locale === "fa" ? "کاوش مفهومی" : "Concept explorer", active: path.startsWith(`/${locale}/concept-explorer`) },
-    { href: `/${locale}/about`, label: t("nav_about"), active: path.startsWith(`/${locale}/about`) },
+  const groups: NavGroup[] = [
+    { id: "explore", label: locale === "fa" ? "کاوش" : "Explore", items: [
+      { href: "explore", label: locale === "fa" ? "نقشه و بیماری‌ها" : "Disease map" },
+      { href: "ask", label: locale === "fa" ? "پرسش هوشمند" : "Ask a question" },
+      { href: "surveillance", label: locale === "fa" ? "پایش و هشدار زودهنگام" : "Surveillance & early warning" },
+      { href: "viz", label: locale === "fa" ? "نمودارهای تعاملی" : "Interactive charts" },
+      { href: "compare", label: t("nav_compare") },
+      { href: "trend-explorer", label: locale === "fa" ? "کاوش روندها" : "Trend explorer" },
+    ] },
+    { id: "learn", label: locale === "fa" ? "یادگیری" : "Learn", items: [
+      { href: "learn", label: locale === "fa" ? "درس‌ها و آموزش" : "Lessons & learning" },
+      { href: "student-hub", label: locale === "fa" ? "مرکز یادگیری دانشجویان" : "Student hub" },
+      { href: "academy", label: locale === "fa" ? "آکادمی" : "Academy" },
+      { href: "concept-explorer", label: locale === "fa" ? "کاوش مفاهیم" : "Concept explorer" },
+    ] },
+    { id: "research", label: locale === "fa" ? "پژوهش" : "Research", items: [
+      { href: "tools", label: locale === "fa" ? "ابزارهای پژوهشی" : "Research tools" },
+      { href: "research-workspace", label: locale === "fa" ? "فضای پژوهش" : "Research workspace" },
+      { href: "research-studio", label: locale === "fa" ? "استودیوی پژوهش" : "Research studio" },
+      { href: "research-export-builder", label: locale === "fa" ? "ساخت بسته پژوهشی" : "Research export builder" },
+      { href: "reproducibility", label: locale === "fa" ? "بازتولیدپذیری" : "Reproducibility" },
+      { href: "review-workflow", label: locale === "fa" ? "بازبینی علمی" : "Scientific review" },
+      { href: "collaboration", label: locale === "fa" ? "همکاری علمی" : "Collaboration" },
+      { href: "evidence-tracker", label: locale === "fa" ? "ردیاب شواهد" : "Evidence tracker" },
+    ] },
+    { id: "data", label: locale === "fa" ? "داده و منابع" : "Data & sources", items: [
+      { href: "data", label: locale === "fa" ? "داده و API" : "Data & API" },
+      { href: "api-guide", label: locale === "fa" ? "راهنمای API" : "API guide" },
+      { href: "coverage", label: locale === "fa" ? "پوشش داده" : "Data coverage" },
+      { href: "data-quality", label: locale === "fa" ? "کیفیت داده" : "Data quality" },
+      { href: "data-gap-observatory", label: locale === "fa" ? "رصد شکاف داده" : "Data gap observatory" },
+    ] },
+    { id: "about", label: locale === "fa" ? "درباره اطلس" : "About", items: [
+      { href: "about", label: t("nav_about") },
+      { href: "contribute", label: locale === "fa" ? "مشارکت و گزارش خطا" : "Contribute & report" },
+      { href: "trust", label: locale === "fa" ? "اعتماد و حریم خصوصی" : "Trust & privacy" },
+    ] },
   ];
+
+  const isActive = (href: string) => path.startsWith(`/${locale}/${href}`) ||
+    (href === "explore" && (path.includes("/disease/") || path.includes("/country/")));
+  const activeGroup = groups.find((g) => g.items.some((item) => isActive(item.href)));
+
   return (
     <header className="site-header">
-      <div className="shell header-row">
-        <Link href={`/${locale}`} className="wordmark">
-          {t("appName")}
-        </Link>
-        <nav aria-label="main">
-          {nav.map((n) => (
-            <Link key={n.href} href={n.href} aria-current={n.active ? "page" : undefined}>
-              {n.label}
-            </Link>
-          ))}
+      <div className="shell header-inner">
+        <div className="header-top">
+          <Link href={`/${locale}`} className="wordmark" aria-label={locale === "fa" ? "صفحه اصلی اطلس سلامت جهانی" : "Global Health Atlas home"}>
+            <span className="wordmark-mark" aria-hidden="true">+</span>
+            <span>{t("appName")}</span>
+          </Link>
+          <SearchBox />
+          <div className="header-actions">
+            <button type="button" className="kbd-btn" onClick={() => window.dispatchEvent(new Event("open-palette"))} aria-label={locale === "fa" ? "جستجوی سریع" : "Quick search"}>
+              <span aria-hidden="true">⌘</span><span>K</span>
+            </button>
+            <ThemeToggle />
+            <Link href={switched} className="lang" hrefLang={other} lang={other}>{t("switch_lang")}</Link>
+          </div>
+        </div>
+        <nav className="primary-nav" aria-label={locale === "fa" ? "ناوبری اصلی" : "Primary navigation"}>
+          {groups.map((group) => {
+            const active = activeGroup?.id === group.id;
+            return (
+              <details className="nav-group" key={group.id}>
+                <summary className={active ? "nav-trigger is-active" : "nav-trigger"}>
+                  {group.label}<span className="nav-chevron" aria-hidden="true">⌄</span>
+                </summary>
+                <div className="nav-panel">
+                  {group.items.map((item) => (
+                    <Link key={item.href} href={`/${locale}/${item.href}`} aria-current={isActive(item.href) ? "page" : undefined} className={isActive(item.href) ? "nav-link is-current" : "nav-link"}>
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              </details>
+            );
+          })}
         </nav>
-        <SearchBox />
-        <button type="button" className="kbd-btn" onClick={() => window.dispatchEvent(new Event("open-palette"))} aria-label="Quick search (Ctrl+K)">⌘K</button>
-        <ThemeToggle />
-        <Link href={switched} className="lang" hrefLang={other} lang={other}>
-          {t("switch_lang")}
-        </Link>
       </div>
     </header>
   );
