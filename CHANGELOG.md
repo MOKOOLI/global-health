@@ -33,3 +33,10 @@
 - Added data coverage endpoint and bilingual coverage matrix page with a clearly labelled descriptive index.
 - Added filtered research workspace exports for selected indicators, countries, years, sex and age group.
 - Research CSVs include source, licence, data-class and uncertainty fields where present.
+
+
+## Data-quality screening and transparency layer
+- Added `/api/data-quality` automated screening summary endpoint.
+- Added bilingual-facing data quality report page (`/[locale]/data-quality`).
+- Added CSV screening utility `backend/scripts/validate_dataset.py` for duplicate keys, missing source fields, numeric values and broad year checks.
+- Screening is explicitly not a scientific validation or clinical-use certification.

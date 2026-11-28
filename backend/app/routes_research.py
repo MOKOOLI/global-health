@@ -2,7 +2,7 @@ from __future__ import annotations
 import csv, io
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_
 from sqlalchemy.orm import Session, joinedload
 from .db import get_db
 from .models import Country, Disease, Indicator, Observation, Source
@@ -39,3 +39,29 @@ def research_export(indicators: str = Query(...), countries: str = '', year_from
     buf=io.StringIO(); w=csv.writer(buf); w.writerow(['country_iso3','country_name','indicator_code','indicator','disease','year','sex','age_group','value','low','high','data_quality','source','source_license','synthetic_flag'])
     for o,c,i,s in rows: w.writerow([c.iso3,c.name_en,i.code,i.name_en,i.disease.name_en if i.disease else '',o.year,o.sex,o.age_group,o.value,o.low,o.high,o.data_quality,s.name,s.license or '', 'synthetic-demo-data' if s.is_synthetic else ''])
     return Response('\ufeff'+buf.getvalue(),media_type='text/csv; charset=utf-8',headers={'Content-Disposition':'attachment; filename="global-health-research-export.csv"'})
+
+
+@router.get('/data-quality')
+def data_quality_report(lang: str = 'en', db: Session = Depends(get_db)):
+    """Transparent, rule-based data quality diagnostics; not a scientific validation."""
+    total_obs = db.scalar(select(func.count()).select_from(Observation)) or 0
+    total_ind = db.scalar(select(func.count()).select_from(Indicator)) or 0
+    total_sources = db.scalar(select(func.count()).select_from(Source)) or 0
+    missing_bounds = db.scalar(select(func.count()).select_from(Observation).where(Observation.low.is_(None) | Observation.high.is_(None))) or 0
+    negative_values = db.scalar(select(func.count()).select_from(Observation).where(Observation.value < 0)) or 0
+    year_outliers = db.scalar(select(func.count()).select_from(Observation).where(or_(Observation.year < 1900, Observation.year > 2100))) or 0
+    classes = db.execute(select(Observation.data_quality, func.count()).group_by(Observation.data_quality)).all()
+    class_counts = {str(k or 'unspecified'): int(v) for k, v in classes}
+    sources = db.scalars(select(Source)).all()
+    missing_licenses = sum(1 for s in sources if not (s.license or '').strip())
+    missing_urls = sum(1 for s in sources if not (s.url or '').strip())
+    synthetic_sources = sum(1 for s in sources if s.is_synthetic)
+    issues = [
+        dict(code='missing_uncertainty_bounds', count=int(missing_bounds), severity='info', description='Observations with one or both uncertainty bounds missing; bounds may not be applicable to every measure.'),
+        dict(code='negative_values', count=int(negative_values), severity='review', description='Negative values detected; these may be valid for some metrics but should be reviewed.'),
+        dict(code='year_out_of_range', count=int(year_outliers), severity='review', description='Years outside the broad 1900–2100 screening window.'),
+        dict(code='sources_missing_license', count=int(missing_licenses), severity='review', description='Sources without a license field recorded in the Atlas.'),
+        dict(code='sources_missing_url', count=int(missing_urls), severity='review', description='Sources without a URL recorded in the Atlas.'),
+        dict(code='synthetic_sources', count=int(synthetic_sources), severity='info', description='Synthetic sources are explicitly flagged and should not be treated as observed population data.'),
+    ]
+    return dict(observations=total_obs, indicators=total_ind, sources=total_sources, data_quality_counts=class_counts, issues=issues, disclaimer='Automated screening only. It does not establish accuracy, comparability, representativeness, causal validity or fitness for clinical use. Review source documentation and methods before analysis.')

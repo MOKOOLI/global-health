@@ -76,6 +76,7 @@ export default function Header() {
     { href: `/${locale}/api-guide`, label: locale === "fa" ? "راهنمای API" : "API guide", active: path.startsWith(`/${locale}/api-guide`) },
     { href: `/${locale}/coverage`, label: locale === "fa" ? "پوشش داده" : "Coverage", active: path.startsWith(`/${locale}/coverage`) },
     { href: `/${locale}/research-workspace`, label: locale === "fa" ? "فضای پژوهش" : "Research workspace", active: path.startsWith(`/${locale}/research-workspace`) },
+    { href: `/${locale}/data-quality`, label: locale === "fa" ? "کیفیت داده" : "Data quality", active: path.startsWith(`/${locale}/data-quality`) },
     { href: `/${locale}/about`, label: t("nav_about"), active: path.startsWith(`/${locale}/about`) },
   ];
   return (
