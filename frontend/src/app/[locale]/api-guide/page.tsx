@@ -31,6 +31,9 @@ export default async function ApiGuide({ params }: { params: Promise<{ locale: s
     <p>{fa
       ? "اطلس سلامت جهانی برای بازاستفاده آموزشی و پژوهشی از داده‌ها، مسیرهای API و خروجی‌های CSV ارائه می‌کند. قبل از استفاده، منبع، مجوز، نسخه، تعریف شاخص و محدودیت‌ها را بررسی کنید."
       : "Global Health Atlas provides API endpoints and CSV exports for educational and research reuse. Check source, licence, data version, indicator definition and limitations before use."}</p>
+    <h2>{fa ? "مستندات تعاملی API" : "Interactive API reference"}</h2>
+    <p>{fa ? "قرارداد جاری API از مستندات زنده OpenAPI قابل دریافت است." : "The current API contract is available through the live OpenAPI reference."}</p>
+    <p><a href="https://global-health-api.onrender.com/docs" target="_blank" rel="noreferrer">Swagger UI</a>{" · "}<a href="https://global-health-api.onrender.com/openapi.json" target="_blank" rel="noreferrer">OpenAPI JSON</a></p>
     <h2>{fa ? "فهرست و جست‌وجو" : "Catalogue and search"}</h2>
     <ul>
       <li><code>/api/countries</code> — {fa ? "فهرست کشورها" : "Country catalogue"}</li>
@@ -48,6 +51,9 @@ export default async function ApiGuide({ params }: { params: Promise<{ locale: s
     <p>{fa
       ? "این مسیر فراداده بسته داده و آدرس خروجی CSV را برمی‌گرداند. برای انتشار، روش، مجوز و منبع اصلی را نیز ذکر کنید."
       : "This endpoint returns dataset package metadata and a CSV resource path. Cite the original source, licence and methodology when publishing."}</p>
+    <h2>{fa ? "محدودیت نرخ درخواست و کلید API" : "Rate limits and API keys"}</h2>
+    <p>{fa ? "سقف فعلی هر دقیقه: ناشناس ۱۲۰، رایگان ۲۴۰، دانشگاهی ۶۰۰ و حرفه‌ای ۲۴۰۰ درخواست. کلید صادرشده را در هدر X-API-Key ارسال کنید. ثبت‌نام عمومی خودکار برای دریافت کلید فعال نیست؛ کلیدها توسط مدیر سامانه صادر می‌شوند. پاسخ‌ها هدرهای X-RateLimit-Limit و X-RateLimit-Remaining دارند و درخواست محدودشده پاسخ ۴۲۹ و Retry-After دریافت می‌کند." : "Current per-minute tiers: anonymous 120, free 240, academic 600 and pro 2,400 requests. Send an issued key in the X-API-Key header. There is no public self-service key signup; operators issue keys. Responses include X-RateLimit-Limit and X-RateLimit-Remaining; throttled requests return HTTP 429 and Retry-After."}</p>
+    <p><a href={fa ? "/fa/methodology" : "/en/methodology"}>{fa ? "روش‌شناسی و راهنمای استناد" : "Methods and citation guidance"}</a></p>
     <h2>{fa ? "محدودیت‌ها و استفاده مسئولانه" : "Limitations and responsible use"}</h2>
     <p>{fa
       ? "این داده‌ها ممکن است پوشش ناقص، تفاوت تعاریف، تأخیر، مدل‌سازی یا داده آزمایشی داشته باشند. از داده‌ها برای تصمیم‌گیری فردی بالینی استفاده نکنید و داده مفقود را صفر تلقی نکنید."

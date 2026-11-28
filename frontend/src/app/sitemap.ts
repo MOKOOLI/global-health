@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 const BASE = "https://global-health-nu.vercel.app";
 const routes = [
   "", "explore", "surveillance", "compare", "regional-heatmap", "viz", "learn", "student-hub",
-  "tools", "about", "resources", "trust", "ask", "contribute", "api-guide",
+  "tools", "about", "resources", "trust", "ask", "contribute", "api-guide", "methodology",
   "coverage", "data-dictionary", "provenance", "research-report", "research-workspace", "data-quality", "research-studio",
   "data-gap-observatory", "research-export-builder", "evidence-tracker", "research-intelligence",
   "trend-explorer", "academy", "collaboration", "reproducibility",
