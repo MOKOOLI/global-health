@@ -144,7 +144,13 @@ export default function Header() {
             <Link href={switched} className="lang" hrefLang={other} lang={other}>{t("switch_lang")}</Link>
           </div>
         </div>
-        <nav className="primary-nav" aria-label={locale === "fa" ? "ناوبری اصلی" : "Primary navigation"}>
+        <nav
+          className="primary-nav"
+          aria-label={locale === "fa" ? "ناوبری اصلی" : "Primary navigation"}
+          onMouseLeave={() => {
+            if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) setOpenGroup(null);
+          }}
+        >
           {groups.map((group) => {
             const active = activeGroup?.id === group.id;
             return (
