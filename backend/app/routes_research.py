@@ -1,6 +1,6 @@
 from __future__ import annotations
 import csv, io
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
 from fastapi.responses import Response
 from sqlalchemy import func, select, or_
 from sqlalchemy.orm import Session, joinedload
@@ -255,3 +255,60 @@ def research_export_xlsx(indicators: str = Query(...), countries: str = '', year
     filename="global-health-research-export.xlsx"
     return Response(output.getvalue(),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     headers={"Content-Disposition":f'attachment; filename="{filename}"'})
+
+
+@router.get('/research/export.pdf')
+def research_export_pdf(indicators: str = Query(...), countries: str = '', year_from: int|None=None,
+                        year_to: int|None=None, sex: str='ALL', age: str='ALL',
+                        db: Session=Depends(get_db)):
+    """Create a print-ready PDF report from observed rows; rejects oversized exports."""
+    from datetime import datetime, timezone
+    from html import escape
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_LEFT
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+    from reportlab.lib.units import mm
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+    codes=[x.strip() for x in indicators.split(',') if x.strip()][:100]
+    isos=[x.strip().upper() for x in countries.split(',') if x.strip()][:250]
+    stmt=select(Observation,Country,Indicator,Source).join(Country,Observation.country_iso3==Country.iso3).join(Indicator,Observation.indicator_id==Indicator.id).join(Source,Indicator.source_id==Source.id).where(Indicator.code.in_(codes),Observation.sex==sex,Observation.age_group==age)
+    if isos: stmt=stmt.where(Observation.country_iso3.in_(isos))
+    if year_from is not None: stmt=stmt.where(Observation.year>=year_from)
+    if year_to is not None: stmt=stmt.where(Observation.year<=year_to)
+    rows=db.execute(stmt.order_by(Indicator.code,Country.name_en,Observation.year).limit(5001)).all()
+    if len(rows)>5000:
+        raise HTTPException(413, "PDF export is limited to 5,000 observations; narrow the country or year filters.")
+
+    buffer=io.BytesIO()
+    doc=SimpleDocTemplate(buffer,pagesize=landscape(A4),rightMargin=12*mm,leftMargin=12*mm,topMargin=14*mm,bottomMargin=14*mm,title="Global Health Atlas Research Report",author="Global Health Atlas")
+    styles=getSampleStyleSheet()
+    styles.add(ParagraphStyle(name="AtlasSmall",parent=styles["BodyText"],fontSize=7,leading=9,alignment=TA_LEFT))
+    styles.add(ParagraphStyle(name="AtlasNote",parent=styles["BodyText"],fontSize=8,leading=11,textColor=colors.HexColor("#425466")))
+    story=[Paragraph("Global Health Atlas — Research Data Export",styles["Title"]),Spacer(1,4*mm)]
+    generated=datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    details=[
+      ["Generated",generated],["Indicator codes",", ".join(codes)],["Country filter",", ".join(isos) if isos else "All available countries"],
+      ["Year range",f"{year_from or 'all'}–{year_to or 'all'}"],["Sex / age",f"{sex} / {age}"],["Observations",str(len(rows))]
+    ]
+    details_table=Table(details,colWidths=[35*mm,220*mm])
+    details_table.setStyle(TableStyle([("BACKGROUND",(0,0),(0,-1),colors.HexColor("#EAF0F5")),("FONTNAME",(0,0),(-1,-1),"Helvetica"),("FONTSIZE",(0,0),(-1,-1),8),("GRID",(0,0),(-1,-1),.3,colors.HexColor("#CFD8E3")),("VALIGN",(0,0),(-1,-1),"TOP"),("LEFTPADDING",(0,0),(-1,-1),5),("RIGHTPADDING",(0,0),(-1,-1),5),("TOPPADDING",(0,0),(-1,-1),4),("BOTTOMPADDING",(0,0),(-1,-1),4)]))
+    story.extend([details_table,Spacer(1,5*mm),Paragraph("Observed country-level records",styles["Heading2"])])
+    headers=["ISO3","Country","Indicator","Year","Sex","Age","Value","Low","High","Quality","Source","Synthetic"]
+    data=[[Paragraph(f"<b>{h}</b>",styles["AtlasSmall"]) for h in headers]]
+    for o,c,i,src in rows:
+        vals=[c.iso3,c.name_en,i.code,str(o.year),o.sex,o.age_group,str(o.value),"" if o.low is None else str(o.low),"" if o.high is None else str(o.high),o.data_quality or "",src.name,"YES" if src.is_synthetic else ""]
+        data.append([Paragraph(escape(str(v)[:180]),styles["AtlasSmall"]) for v in vals])
+    widths=[13*mm,29*mm,34*mm,12*mm,12*mm,14*mm,17*mm,15*mm,15*mm,22*mm,35*mm,15*mm]
+    table=Table(data,colWidths=widths,repeatRows=1)
+    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#173B57")),("TEXTCOLOR",(0,0),(-1,0),colors.white),("GRID",(0,0),(-1,-1),.25,colors.HexColor("#CFD8E3")),("VALIGN",(0,0),(-1,-1),"TOP"),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F4F7FA")]),("LEFTPADDING",(0,0),(-1,-1),3),("RIGHTPADDING",(0,0),(-1,-1),3),("TOPPADDING",(0,0),(-1,-1),3),("BOTTOMPADDING",(0,0),(-1,-1),3)]))
+    story.extend([table,Spacer(1,5*mm),Paragraph("Interpretation and limitations",styles["Heading2"]),Paragraph("This report contains observations currently loaded in Global Health Atlas, not a complete copy of source-provider data. Missing observations are not zero. Review indicator definitions, units, source methods, reference years, age standardisation, uncertainty and licensing before comparison or publication. Rows marked YES in Synthetic must not be interpreted as observed population data. This export is not for individual diagnosis, treatment decisions or clinical prediction.",styles["AtlasNote"])])
+    def footer(canvas,doc):
+        canvas.saveState(); canvas.setFont("Helvetica",7); canvas.setFillColor(colors.HexColor("#64748B"))
+        canvas.drawString(12*mm,7*mm,"Global Health Atlas · Descriptive research export")
+        canvas.drawRightString(landscape(A4)[0]-12*mm,7*mm,f"Page {doc.page}")
+        canvas.restoreState()
+    doc.build(story,onFirstPage=footer,onLaterPages=footer)
+    return Response(buffer.getvalue(),media_type="application/pdf",
+                    headers={"Content-Disposition":'attachment; filename="global-health-research-report.pdf"'})
