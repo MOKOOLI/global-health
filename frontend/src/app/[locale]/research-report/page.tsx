@@ -25,8 +25,11 @@ export default function ResearchReportPage() {
   const first=sorted[0]; const last=sorted[sorted.length-1];
   const countryName = countries.data?.find(c=>c.iso3===iso)?.name ?? iso;
   const title = (fa ? "گزارش پژوهشی اطلس سلامت جهانی: " : "Global Health Atlas research report: ") + (selected?.name ?? "indicator") + " — " + countryName;
-  const citation = (author ? author+". " : "")+"Global Health Atlas. (n.d.). "+(selected?.name ?? "Indicator")+" — "+countryName+" [Data dashboard]. Retrieved "+accessed+", from https://global-health-nu.vercel.app/"+locale+"/research-report";
-  const bibtex = "@misc{globalhealthatlas_"+(indicator||"indicator")+"_"+iso.toLowerCase()+",\n  title = {"+title.replace(/[{}]/g,"")+"},\n  author = {{Global Health Atlas}},\n  year = {n.d.},\n  url = {https://global-health-nu.vercel.app/"+locale+"/research-report},\n  note = {Retrieved "+accessed+"; indicator code: "+indicator+"; country ISO3: "+iso+"}\n}";
+  const citation = selected?.source.citation || "Global Health Atlas. (n.d.). "+(selected?.name ?? "Indicator")+" — "+countryName+" [Data dashboard]. Retrieved "+accessed+", from https://global-health-nu.vercel.app/"+locale+"/research-report";
+  const ris = "TY  - DATA\\nTI  - "+(selected?.name ?? "Health indicator")+" — "+countryName+"\\nAU  - Global Health Atlas\\nPY  - n.d.\\nDA  - "+accessed+"\\nUR  - https://global-health-nu.vercel.app/"+locale+"/research-report\\nN1  - Indicator code: "+indicator+"; country ISO3: "+iso+"; source: "+(selected?.source.name ?? "not recorded")+"; licence: "+(selected?.source.license ?? "not recorded")+"\\nER  -";
+  const sourceUrl = selected?.source.url;
+  const reportAuthor = author.trim();
+  const bibtex = "@misc{globalhealthatlas_"+(indicator||"indicator")+"_"+iso.toLowerCase()+",\n  title = {"+title.replace(/[{}]/g,"")+"},\n  author = {{Global Health Atlas}},\n  year = {n.d.},\n  url = {https://global-health-nu.vercel.app/"+locale+"/research-report},\n  note = {Retrieved "+accessed+"; indicator code: "+indicator+"; country ISO3: "+iso+"; source: "+(selected?.source.name ?? "not recorded")+"}\n}";
   const downloadBib = ()=>saveText("global-health-atlas-citation.bib",bibtex,"text/plain");
   return <main className="shell page">
     <p className="eyebrow">{fa?"گزارش پژوهشی · استنادپذیری · بازتولیدپذیری":"RESEARCH REPORT · CITATION · REPRODUCIBILITY"}</p>
@@ -46,7 +49,7 @@ export default function ResearchReportPage() {
       <div style={{display:"flex",gap:10,flexWrap:"wrap",marginTop:14}}>
         <button type="button" className="button" onClick={()=>window.print()} disabled={!indicator||!trend.data}>{fa?"چاپ / ذخیره PDF":"Print / Save as PDF"}</button>
         <button type="button" className="button secondary" onClick={downloadBib} disabled={!indicator}>{fa?"دریافت BibTeX":"Download BibTeX"}</button>
-        <button type="button" className="button secondary" onClick={()=>saveText("global-health-atlas-citation.txt",citation,"text/plain")} disabled={!indicator}>{fa?"دریافت استناد":"Download citation"}</button>
+        <button type="button" className="button secondary" onClick={()=>saveText("global-health-atlas-citation.txt",citation,"text/plain")} disabled={!indicator}>{fa?"دریافت استناد":"Download citation"}</button>\n        <button type="button" className="button secondary" onClick={()=>saveText("global-health-atlas-citation.ris",ris,"application/x-research-info-systems")} disabled={!indicator}>{fa?"دریافت RIS":"Download RIS"}</button>
       </div>
       <p className="muted small">{fa?"برای PDF در پنجره چاپ مرورگر، مقصد Save as PDF را انتخاب کنید؛ این صفحه PDF را مستقیماً روی سرور تولید نمی‌کند.":"Choose “Save as PDF” in your browser print dialog. This page does not generate a server-side PDF."}</p>
     </section>
@@ -74,7 +77,7 @@ export default function ResearchReportPage() {
       </dl>
       <h3>{fa?"محدودیت‌ها":"Limitations"}</h3>
       <p>{fa?"این خروجی توصیفی است. تغییر اولین تا آخرین مقدار، آزمون معناداری آماری یا رابطه علّی نیست. تفاوت تعریف‌ها، پوشش، ساختار سنی، استانداردسازی و کیفیت منبع می‌تواند مقایسه را محدود کند. داده مفقود صفر نیست. مستندات منبع اصلی را بررسی کنید.":"This is descriptive output. First-to-last change is not a significance test or causal relationship. Differences in definitions, coverage, age structure, standardization and source quality may limit comparability. Missing data are not zero. Consult original source documentation."}</p>
-      <h3>{fa?"استناد پیشنهادی":"Suggested citation"}</h3><p>{citation}</p><h3>BibTeX</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{bibtex}</pre>
+      <h3>{fa?"استناد منبع":"Source citation"}</h3><p>{citation}</p>{sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noreferrer">{fa?"مشاهده منبع اصلی":"Open original source"} ↗</a></p>}<h3>{fa?"فراداده نویسنده گزارش":"Report metadata"}</h3><p>{reportAuthor || (fa?"نام نویسنده وارد نشده":"No report author supplied")}</p><h3>RIS</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{ris}</pre><h3>BibTeX</h3><pre style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{bibtex}</pre>
       <p className="muted small">{fa?"تهیه‌شده با Global Health Atlas":"Generated with Global Health Atlas"} · https://global-health-nu.vercel.app</p>
     </article>}
   </main>;
