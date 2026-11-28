@@ -174,6 +174,7 @@ def indicator_map(code: str, year: int | None = None, sex: str = "ALL", age: str
 def indicator_trend(code: str, countries: str = Query(..., description="comma-separated ISO3"),
                     sex: str = "ALL", age: str = "ALL", forecast: bool = False, lang: str = "en",
                     db: Session = Depends(get_db)):
+    """Observed annual series plus explicitly exploratory diagnostics; no values are imputed."""
     ind = _ind_or_404(db, code)
     isos = [c.strip().upper() for c in countries.split(",") if c.strip()][:8]
     out = []
@@ -182,16 +183,24 @@ def indicator_trend(code: str, countries: str = Query(..., description="comma-se
         if c is None:
             continue
         obs = series(db, ind.id, iso, sex, age)
+        points = [dict(year=o.year, value=o.value, low=o.low, high=o.high, quality=o.data_quality)
+                  for o in obs]
+        years = [p["year"] for p in points]
+        values = [p["value"] for p in points]
         item = dict(
-            iso3=iso, name=country_name(c, lang),
-            points=[dict(year=o.year, value=o.value, low=o.low, high=o.high, quality=o.data_quality)
-                    for o in obs],
+            iso3=iso,
+            name=country_name(c, lang),
+            points=points,
+            diagnostics=A.trend_diagnostics(years, values),
         )
+        if forecast and len(out) == 0:
+            item["forecast"] = A.forecast_holt(years, values)
         out.append(item)
-    if forecast and len(out) == 1 and out[0]["points"]:
-        pts = out[0]["points"]
-        out[0]["forecast"] = A.forecast_holt([p["year"] for p in pts], [p["value"] for p in pts])
-    return dict(indicator=indicator_dict(ind, lang), series=out)
+    return dict(
+        indicator=indicator_dict(ind, lang),
+        series=out,
+        analysis_disclaimer="Trend diagnostics and forecasts are exploratory summaries of observed data, not clinical predictions, causal estimates, or policy recommendations. Interpret alongside source methods, uncertainty bounds, data quality and comparability.",
+    )
 
 
 @router.get("/indicators/{code}/ranking")
