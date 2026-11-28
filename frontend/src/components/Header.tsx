@@ -147,41 +147,48 @@ export default function Header() {
         <nav
           className="primary-nav"
           aria-label={locale === "fa" ? "ناوبری اصلی" : "Primary navigation"}
-          onMouseLeave={() => {
-            if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) setOpenGroup(null);
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setOpenGroup(null);
           }}
         >
-          {groups.map((group) => {
-            const active = activeGroup?.id === group.id;
-            return (
-              <details
-                className="nav-group"
-                key={group.id}
-                open={openGroup === group.id}
-                onMouseEnter={() => {
-                  if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) setOpenGroup(group.id);
-                }}
-              >
-                <summary
+          <div className="nav-triggers">
+            {groups.map((group) => {
+              const active = activeGroup?.id === group.id;
+              const expanded = openGroup === group.id;
+              return (
+                <button
+                  type="button"
                   className={active ? "nav-trigger is-active" : "nav-trigger"}
-                  aria-expanded={openGroup === group.id}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    setOpenGroup((current) => current === group.id ? null : group.id);
+                  key={group.id}
+                  aria-haspopup="true"
+                  aria-expanded={expanded}
+                  aria-controls="primary-nav-panel"
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") setOpenGroup(group.id);
                   }}
+                  onClick={() => setOpenGroup((current) => current === group.id ? null : group.id)}
                 >
                   {group.label}<span className="nav-chevron" aria-hidden="true">⌄</span>
-                </summary>
-                <div className="nav-panel">
-                  {group.items.map((item) => (
-                    <Link key={item.href} href={`/${locale}/${item.href}`} onClick={() => setOpenGroup(null)} aria-current={isActive(item.href) ? "page" : undefined} className={isActive(item.href) ? "nav-link is-current" : "nav-link"}>
-                      {item.label}
-                    </Link>
-                  ))}
-                </div>
-              </details>
-            );
-          })}
+                </button>
+              );
+            })}
+          </div>
+          {openGroup && (
+            <div className="nav-panel nav-mega-panel" id="primary-nav-panel" role="menu" aria-label={groups.find((g) => g.id === openGroup)?.label}>
+              {groups.find((g) => g.id === openGroup)?.items.map((item) => (
+                <Link
+                  key={item.href}
+                  role="menuitem"
+                  href={`/${locale}/${item.href}`}
+                  onClick={() => setOpenGroup(null)}
+                  aria-current={isActive(item.href) ? "page" : undefined}
+                  className={isActive(item.href) ? "nav-link is-current" : "nav-link"}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </div>
+          )}
         </nav>
       </div>
     </header>
