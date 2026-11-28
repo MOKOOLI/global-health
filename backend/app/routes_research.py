@@ -180,3 +180,78 @@ def indicator_provenance(code: str, lang: str = 'en', db: Session = Depends(get_
             'Automated metadata checks do not establish scientific validity, representativeness, comparability or fitness for clinical use.',
         ],
     )
+
+
+@router.get('/research/export.xlsx')
+def research_export_xlsx(indicators: str = Query(...), countries: str = '', year_from: int|None=None,
+                         year_to: int|None=None, sex: str='ALL', age: str='ALL',
+                         db: Session=Depends(get_db)):
+    """Create an Excel workbook with observed rows, source metadata and export notes."""
+    from datetime import datetime, timezone
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill
+    from openpyxl.utils import get_column_letter
+
+    codes=[x.strip() for x in indicators.split(',') if x.strip()][:100]
+    isos=[x.strip().upper() for x in countries.split(',') if x.strip()][:250]
+    stmt=select(Observation,Country,Indicator,Source).join(Country,Observation.country_iso3==Country.iso3).join(Indicator,Observation.indicator_id==Indicator.id).join(Source,Indicator.source_id==Source.id).where(Indicator.code.in_(codes),Observation.sex==sex,Observation.age_group==age)
+    if isos: stmt=stmt.where(Observation.country_iso3.in_(isos))
+    if year_from is not None: stmt=stmt.where(Observation.year>=year_from)
+    if year_to is not None: stmt=stmt.where(Observation.year<=year_to)
+    rows=db.execute(stmt.order_by(Indicator.code,Country.name_en,Observation.year)).all()
+
+    wb=Workbook()
+    ws=wb.active; ws.title="Observations"
+    headers=["country_iso3","country_name","indicator_code","indicator","disease","unit","year","sex","age_group","value","low","high","data_quality","source","source_license","synthetic_flag"]
+    ws.append(headers)
+    for o,c,i,src in rows:
+        ws.append([c.iso3,c.name_en,i.code,i.name_en,i.disease.name_en if i.disease else "",i.unit or "",o.year,o.sex,o.age_group,o.value,o.low,o.high,o.data_quality,src.name,src.license or "", "synthetic-demo-data" if src.is_synthetic else ""])
+    ws.freeze_panes="A2"; ws.auto_filter.ref=ws.dimensions
+    for cell in ws[1]:
+        cell.font=Font(bold=True,color="FFFFFF")
+        cell.fill=PatternFill("solid",fgColor="173B57")
+    for col in ws.columns:
+        width=min(max(max(len(str(cell.value or "")) for cell in col)+2,12),36)
+        ws.column_dimensions[get_column_letter(col[0].column)].width=width
+
+    meta=wb.create_sheet("Export notes")
+    notes=[
+        ["Field","Value"],
+        ["Generated (UTC)",datetime.now(timezone.utc).isoformat()],
+        ["Indicator codes",", ".join(codes)],
+        ["Country ISO3 filter",", ".join(isos) if isos else "All countries with observations"],
+        ["Year range",f"{year_from or 'all'}–{year_to or 'all'}"],
+        ["Sex",sex],["Age group",age],["Rows exported",len(rows)],
+        ["Interpretation","Export contains observations currently loaded in Global Health Atlas; it is not a complete copy of source-provider data."],
+        ["Missing values","An absent row or blank field is not zero."],
+        ["Synthetic data","Rows with synthetic-demo-data flag must not be interpreted as observed population data."],
+        ["Comparability","Review indicator definitions, units, years, source methods, age standardisation and uncertainty before comparison."],
+        ["Clinical use","Not for individual diagnosis, treatment decisions or clinical prediction."]
+    ]
+    for row in notes: meta.append(row)
+    meta.freeze_panes="A2"
+    for cell in meta[1]:
+        cell.font=Font(bold=True,color="FFFFFF"); cell.fill=PatternFill("solid",fgColor="173B57")
+    meta.column_dimensions["A"].width=28; meta.column_dimensions["B"].width=110
+    for row in meta.iter_rows(min_row=2):
+        meta.row_dimensions[row[0].row].height=30
+        row[1].alignment=__import__("openpyxl").styles.Alignment(wrap_text=True,vertical="top")
+
+    sources=wb.create_sheet("Sources")
+    sources.append(["indicator_code","indicator","source","source_license","source_url","synthetic"])
+    seen=set()
+    for o,c,i,src in rows:
+        if i.code in seen: continue
+        seen.add(i.code)
+        sources.append([i.code,i.name_en,src.name,src.license or "",src.url or "",bool(src.is_synthetic)])
+    sources.freeze_panes="A2"; sources.auto_filter.ref=sources.dimensions
+    for cell in sources[1]:
+        cell.font=Font(bold=True,color="FFFFFF"); cell.fill=PatternFill("solid",fgColor="173B57")
+    for col in sources.columns:
+        width=min(max(max(len(str(cell.value or "")) for cell in col)+2,12),50)
+        sources.column_dimensions[get_column_letter(col[0].column)].width=width
+
+    output=io.BytesIO(); wb.save(output)
+    filename="global-health-research-export.xlsx"
+    return Response(output.getvalue(),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition":f'attachment; filename="{filename}"'})
