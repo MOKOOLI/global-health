@@ -102,6 +102,7 @@ export default function Header() {
     { id: "research", label: locale === "fa" ? "پژوهش" : "Research", items: [
       { href: "tools", label: locale === "fa" ? "ابزارهای پژوهشی" : "Research tools" },
       { href: "research-workspace", label: locale === "fa" ? "فضای پژوهش" : "Research workspace" },
+      { href: "research-intelligence", label: locale === "fa" ? "آزمایشگاه هوشمندی پژوهش" : "Research intelligence lab" },
       { href: "research-studio", label: locale === "fa" ? "استودیوی پژوهش" : "Research studio" },
       { href: "research-export-builder", label: locale === "fa" ? "ساخت بسته پژوهشی" : "Research export builder" },
       { href: "research-report", label: locale === "fa" ? "گزارش‌ساز پژوهشی" : "Research report builder" },
