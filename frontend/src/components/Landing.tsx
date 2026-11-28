@@ -32,6 +32,14 @@ const C = {
       ["روش باز و محدودیت‌ها روشن", "همه‌ی فرمول‌ها و آزمون‌های گذشته‌نگر مستندند؛ پیش‌بینی‌ای که از روش ساده بهتر نیست، همین را می‌گوید."],
     ],
     notDiag: "این سایت ابزار تشخیص یا درمان نیست.",
+    missionTitle: "دانش سلامت، بدون مرز و بدون paywall",
+    missionLead: "این اطلس یک پروژه‌ی عام‌المنفعه است؛ هدف آن آسان‌تر کردن دسترسی دانشجویان، پژوهشگران، پزشکان و متخصصان نظام سلامت به داده، روش و ابزارهای علمی است—نه فروش خدمات.",
+    missionItems: [
+      ["دسترسی آزاد", "قابلیت‌ها و منابع عمومی برای یادگیری و پژوهش طراحی شده‌اند؛ بدون اینکه هدف، فروش یا تبلیغات تجاری باشد."],
+      ["شفافیت و بازبینی", "منبع، سال، تعریف شاخص و محدودیت‌ها باید همراه داده دیده شوند. اگر خطایی دیدید، گزارش آن به بهتر شدن اطلس کمک می‌کند."],
+      ["همکاری جهانی", "پیشنهاد اصلاح، ترجمه، مستندسازی و بازبینی علمی از دانشجویان و متخصصان سراسر جهان استقبال می‌شود."],
+    ],
+    missionCTA: "روش‌ها، منابع و شفافیت", missionGit: "مشاهده کد و مشارکت",
     faqTitle: "درباره اطلس سلامت جهانی",
     faq: [
       ["در اطلس سلامت جهانی چه چیزی می‌توان کاوش کرد؟", "داده‌های بیماری و روندهای اپیدمیولوژیک را بررسی کنید، سیگنال‌های پایش آماری را ببینید، کشورها را مقایسه کنید و از ابزارهای پژوهشی استفاده کنید."],
@@ -62,6 +70,14 @@ const C = {
       ["Open method, stated limits", "Formulas and back-tests are documented; a forecast that does not beat a simple method says so."],
     ],
     notDiag: "This site is not a diagnostic or treatment tool.",
+    missionTitle: "Health knowledge without borders or a paywall",
+    missionLead: "This is a public-benefit project intended to make health data, methods and research tools easier to access for students, researchers, clinicians and health-system professionals—not to sell services.",
+    missionItems: [
+      ["Open access", "Public features and resources are built for learning and research, not commercial sales or advertising."],
+      ["Transparency and review", "Sources, data years, indicator definitions and limitations should travel with the data. Reporting errors helps improve the Atlas."],
+      ["Global collaboration", "We welcome suggestions, corrections, translation, documentation and scientific review from learners and professionals worldwide."],
+    ],
+    missionCTA: "Methods, sources & transparency", missionGit: "View code & contribute",
     faqTitle: "About Global Health Atlas",
     faq: [
       ["What can I explore in Global Health Atlas?", "Explore disease data and epidemiological trends, review statistical surveillance signals, compare countries and use research-oriented tools."],
@@ -139,6 +155,21 @@ export default function Landing() {
             <p>{p.d}</p>
           </Link>
         ))}
+      </section>
+
+      <section className="shell mission" aria-labelledby="atlas-mission-heading">
+        <div className="mission-copy">
+          <p className="eyebrow">{L === "fa" ? "ماموریت عام‌المنفعه" : "PUBLIC-BENEFIT MISSION"}</p>
+          <h2 id="atlas-mission-heading">{t.missionTitle}</h2>
+          <p>{t.missionLead}</p>
+        </div>
+        <div className="mission-grid">
+          {t.missionItems.map(([heading, body]) => <article key={heading}><h3>{heading}</h3><p>{body}</p></article>)}
+        </div>
+        <div className="mission-actions">
+          <Link className="btn-ghost" href={`/${locale}/about`}>{t.missionCTA}</Link>
+          <a className="btn-ghost" href="https://github.com/MOKOOLI/global-health" target="_blank" rel="noopener noreferrer">{t.missionGit}</a>
+        </div>
       </section>
 
       <section className="shell prose" aria-labelledby="atlas-faq-heading">
