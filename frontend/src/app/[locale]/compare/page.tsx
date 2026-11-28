@@ -1,16 +1,43 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import TrendChart from "@/components/TrendChart";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import type { CountryItem, DiseaseDetail, DiseaseItem, TrendResp } from "@/lib/types";
+import type { CountryItem, DiseaseDetail, DiseaseItem, TrendResp, TrendSeries } from "@/lib/types";
+
+function csvCell(value: string | number | null | undefined) {
+  const text = value == null ? "" : String(value);
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+
+function downloadComparison(indicator: string, series: TrendSeries[], indicatorName: string) {
+  const rows = [
+    ["indicator", "indicator_name", "country_iso3", "country", "year", "value", "lower_bound", "upper_bound", "data_quality"],
+    ...series.flatMap((country) => country.points.map((point) => [
+      indicator, indicatorName, country.iso3, country.name, point.year, point.value,
+      point.low ?? "", point.high ?? "", point.quality
+    ]))
+  ];
+  const csv = "\\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `global-health-comparison-${indicator || "data"}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 export default function ComparePage() {
   const { locale, t, num, label } = useLocale();
+  const fa = locale === "fa";
   const [slug, setSlug] = useState("");
   const [indicator, setIndicator] = useState("");
   const [isos, setIsos] = useState<string[]>(["IRN", "DEU", "IND"]);
+  const [fromYear, setFromYear] = useState("");
+  const [toYear, setToYear] = useState("");
 
   const diseases = useApi<DiseaseItem[]>("/diseases", { lang: locale, only_with_data: true });
   const countries = useApi<CountryItem[]>("/countries", { lang: locale });
@@ -29,10 +56,34 @@ export default function ComparePage() {
 
   const nameOf = (iso: string) => countries.data?.find((c) => c.iso3 === iso)?.name ?? iso;
   const unitLabel = trend.data ? label("units", trend.data.indicator.unit) : "";
+  const years = useMemo(() => [...new Set((trend.data?.series ?? []).flatMap(s => s.points.map(p => p.year)))].sort((a,b) => a-b), [trend.data]);
+  const selectedSeries = useMemo(() => (trend.data?.series ?? []).map(series => ({
+    ...series,
+    points: series.points.filter(point =>
+      (!fromYear || point.year >= Number(fromYear)) && (!toYear || point.year <= Number(toYear))
+    )
+  })), [trend.data, fromYear, toYear]);
+  const summaries = useMemo(() => selectedSeries.map(series => {
+    const points = [...series.points].sort((a,b) => a.year-b.year);
+    const first = points[0];
+    const last = points[points.length-1];
+    const change = first && last && first.value !== 0 ? ((last.value-first.value)/Math.abs(first.value))*100 : null;
+    return { ...series, first, last, change };
+  }), [selectedSeries]);
+
+  const addCountry = (iso: string) => {
+    if (!iso) return;
+    setIsos(current => current.includes(iso) || current.length >= 8 ? current : [...current, iso]);
+  };
 
   return (
     <div className="shell page">
+      <p className="eyebrow">{fa ? "آزمایشگاه مقایسه داده‌های سلامت" : "HEALTH DATA COMPARISON LAB"}</p>
       <h1>{t("compare_title")}</h1>
+      <p className="lead">{fa
+        ? "روند چندکشوری شاخص‌ها را در یک بازه زمانی مشترک مقایسه کنید، پوشش داده را بسنجید و فایل CSV قابل تحلیل دریافت کنید."
+        : "Compare indicator trends across countries over a shared time window, inspect data coverage and export analysis-ready CSV."}</p>
+
       <div className="controls">
         <label>
           <span>{t("pick_disease")}</span>
@@ -40,7 +91,7 @@ export default function ComparePage() {
             {(diseases.data ?? []).map((d) => (<option key={d.slug} value={d.slug}>{d.name}</option>))}
           </select>
         </label>
-        {detail.data && detail.data.indicators.length > 1 && (
+        {detail.data && detail.data.indicators.length > 0 && (
           <label>
             <span>{t("indicator")}</span>
             <select value={indicator} onChange={(e) => setIndicator(e.target.value)}>
@@ -50,52 +101,114 @@ export default function ComparePage() {
         )}
         <label>
           <span>{t("add_country")}</span>
-          <select
-            value="" disabled={isos.length >= 6}
-            onChange={(e) => e.target.value && setIsos((p) => (p.includes(e.target.value) ? p : [...p, e.target.value]))}
-          >
-            <option value="" />
-            {(countries.data ?? []).map((c) => (<option key={c.iso3} value={c.iso3}>{c.name}</option>))}
+          <select value="" disabled={isos.length >= 8}
+            onChange={(e) => addCountry(e.target.value)}>
+            <option value="">{fa ? "انتخاب کشور…" : "Select a country…"}</option>
+            {(countries.data ?? []).filter(c => !isos.includes(c.iso3)).map(c => (
+              <option key={c.iso3} value={c.iso3}>{c.name}</option>
+            ))}
           </select>
         </label>
       </div>
 
+      <div className="controls">
+        <label>
+          <span>{fa ? "از سال" : "From year"}</span>
+          <select value={fromYear} onChange={e => setFromYear(e.target.value)}>
+            <option value="">{fa ? "ابتدای داده‌ها" : "Earliest available"}</option>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>{fa ? "تا سال" : "To year"}</span>
+          <select value={toYear} onChange={e => setToYear(e.target.value)}>
+            <option value="">{fa ? "آخرین داده‌ها" : "Latest available"}</option>
+            {years.map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </label>
+        <button type="button" className="button secondary" onClick={() => { setFromYear(""); setToYear(""); setIsos(["IRN","DEU","IND"]); }}>
+          {fa ? "بازنشانی مقایسه" : "Reset comparison"}
+        </button>
+      </div>
+
       <ul className="chips">
-        {isos.map((iso) => (
-          <li key={iso}>
-            {nameOf(iso)}
-            <button onClick={() => setIsos((p) => p.filter((x) => x !== iso))} aria-label={`${t("remove")} ${nameOf(iso)}`}>×</button>
+        {isos.map(iso => (
+          <li key={iso}>{nameOf(iso)}
+            <button type="button" onClick={() => setIsos(current => current.filter(x => x !== iso))}
+              aria-label={`${t("remove")} ${nameOf(iso)}`}>×</button>
           </li>
         ))}
       </ul>
 
+      {trend.loading && <p className="muted" role="status">{fa ? "در حال دریافت داده‌های مقایسه…" : "Loading comparison data…"}</p>}
       {trend.error && <p className="error" role="alert">{t("error")}: {trend.error}</p>}
       {trend.data && (
         <>
-          <p className="muted small">{trend.data.indicator.name} · {t("source")}: {trend.data.indicator.source.name}</p>
-          <TrendChart
-            series={trend.data.series} unitLabel={unitLabel} forecastLabel={t("forecast_label")} height={380}
-            fontFamily="Vazirmatn Variable, system-ui, sans-serif"
-          />
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr><th /><th className="num">{t("latest")}</th><th className="num">{t("value")}</th></tr>
-              </thead>
-              <tbody>
-                {trend.data.series.map((s) => {
-                  const last = s.points[s.points.length - 1];
-                  return (
-                    <tr key={s.iso3}>
-                      <td>{s.name}</td>
-                      <td className="num">{last ? num(last.year, 0).replace(/[,٬]/g, "") : "—"}</td>
-                      <td className="num">{last ? num(last.value) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <section className="grid-cards" aria-label={fa ? "خلاصه مقایسه" : "Comparison summary"}>
+            <article className="card"><h3>{fa ? "کشورهای دارای داده" : "Countries with data"}</h3><strong>{num(summaries.filter(s => s.points.length).length,0)} / {num(isos.length,0)}</strong></article>
+            <article className="card"><h3>{fa ? "کل نقاط داده" : "Data points"}</h3><strong>{num(summaries.reduce((n,s) => n+s.points.length,0),0)}</strong></article>
+            <article className="card"><h3>{fa ? "بازه سالی" : "Year coverage"}</h3><strong>{years.length ? `${num(Math.min(...years),0)}–${num(Math.max(...years),0)}` : "—"}</strong></article>
+            <article className="card"><h3>{fa ? "واحد شاخص" : "Indicator unit"}</h3><strong>{unitLabel || trend.data.indicator.unit}</strong></article>
+          </section>
+
+          <section className="card" style={{marginTop:20}}>
+            <div className="row" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+              <div>
+                <h2>{fa ? "مقایسه روند کشورها" : "Country trend comparison"}</h2>
+                <p className="muted small">{trend.data.indicator.name} · {fa ? "منبع" : "Source"}: {trend.data.indicator.source.name}</p>
+              </div>
+              <button type="button" className="button" disabled={!summaries.some(s => s.points.length)}
+                onClick={() => downloadComparison(indicator, selectedSeries, trend.data!.indicator.name)}>
+                {fa ? "دریافت CSV" : "Download CSV"}
+              </button>
+            </div>
+            {selectedSeries.some(s => s.points.length) ? (
+              <TrendChart series={selectedSeries.filter(s => s.points.length)} unitLabel={unitLabel}
+                forecastLabel={t("forecast_label")} height={420}
+                fontFamily="Vazirmatn Variable, system-ui, sans-serif" />
+            ) : <p className="muted">{fa ? "در این بازه زمانی داده‌ای برای نمایش وجود ندارد." : "No observations are available in this time window."}</p>}
+          </section>
+
+          <section className="card" style={{marginTop:20}}>
+            <h2>{fa ? "جدول مقایسه و تغییرات" : "Comparison and change summary"}</h2>
+            <div className="table-wrap">
+              <table>
+                <thead><tr>
+                  <th>{fa ? "کشور" : "Country"}</th>
+                  <th className="num">{fa ? "آخرین سال" : "Latest year"}</th>
+                  <th className="num">{fa ? "آخرین مقدار" : "Latest value"}</th>
+                  <th className="num">{fa ? "اولین مقدار" : "First value"}</th>
+                  <th className="num">{fa ? "تغییر نسبی" : "Relative change"}</th>
+                  <th className="num">{fa ? "تعداد مشاهدات" : "Observations"}</th>
+                </tr></thead>
+                <tbody>{summaries.map(s => <tr key={s.iso3}>
+                  <td>{s.name}</td>
+                  <td className="num">{s.last ? num(s.last.year,0) : "—"}</td>
+                  <td className="num">{s.last ? num(s.last.value) : "—"}</td>
+                  <td className="num">{s.first ? num(s.first.value) : "—"}</td>
+                  <td className="num">{s.change === null ? "—" : `${s.change > 0 ? "+" : ""}${num(s.change,1)}%`}</td>
+                  <td className="num">{num(s.points.length,0)}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <p className="muted small">{fa
+              ? "تغییر نسبی صرفاً اختلاف اولین و آخرین مشاهده موجود در بازه انتخابی است؛ به‌معنای اثر علّی، روند آماری معنادار یا مقایسه هم‌زمان سالانه نیست."
+              : "Relative change is the difference between the first and last available observations in the selected window. It is not a causal effect, a test of statistical significance or proof of like-for-like annual comparability."}</p>
+          </section>
+
+          <section className="card" style={{marginTop:20}}>
+            <h2>{fa ? "فراداده و محدودیت مقایسه" : "Metadata and comparability notes"}</h2>
+            <dl className="definition-list">
+              <dt>{fa ? "کد شاخص" : "Indicator code"}</dt><dd>{trend.data.indicator.code}</dd>
+              <dt>{fa ? "واحد" : "Unit"}</dt><dd>{trend.data.indicator.unit}</dd>
+              <dt>{fa ? "منبع" : "Source"}</dt><dd>{trend.data.indicator.source.name}</dd>
+              <dt>{fa ? "مجوز منبع" : "Source licence"}</dt><dd>{trend.data.indicator.source.license || (fa ? "ثبت نشده" : "Not specified")}</dd>
+              <dt>{fa ? "نوع داده منبع" : "Source data type"}</dt><dd>{trend.data.indicator.source.is_synthetic ? (fa ? "آزمایشی / مصنوعی" : "Synthetic / demo") : (fa ? "غیرآزمایشی طبق فراداده منبع" : "Non-synthetic per source metadata")}</dd>
+            </dl>
+            <p className="muted small">{fa
+              ? "تعریف، پوشش جمعیتی، استانداردسازی سنی، سال گزارش و کیفیت منبع ممکن است بین کشورها متفاوت باشد. مقادیر را بدون بررسی این موارد رتبه‌بندی یا تفسیر سیاستی نکنید."
+              : "Definitions, population coverage, age standardization, reporting years and source quality may differ between countries. Do not rank or interpret values for policy without reviewing these factors."}</p>
+          </section>
         </>
       )}
     </div>
