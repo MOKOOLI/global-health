@@ -8,3 +8,4 @@ pydantic-settings>=2.4
 pycountry>=24.6
 pytest>=8.0
 redis>=5.0
+openpyxl>=3.1
