@@ -116,6 +116,7 @@ export default function Header() {
       { href: "coverage", label: locale === "fa" ? "پوشش داده" : "Data coverage" },
       { href: "data-dictionary", label: locale === "fa" ? "فرهنگ شاخص‌ها" : "Data dictionary" },
       { href: "data-quality", label: locale === "fa" ? "کیفیت داده" : "Data quality" },
+      { href: "provenance", label: locale === "fa" ? "شناسنامه و منشأ داده" : "Data provenance" },
       { href: "data-gap-observatory", label: locale === "fa" ? "رصد شکاف داده" : "Data gap observatory" },
     ] },
     { id: "about", label: locale === "fa" ? "درباره اطلس" : "About", items: [

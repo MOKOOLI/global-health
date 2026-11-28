@@ -65,3 +65,118 @@ def data_quality_report(lang: str = 'en', db: Session = Depends(get_db)):
         dict(code='synthetic_sources', count=int(synthetic_sources), severity='info', description='Synthetic sources are explicitly flagged and should not be treated as observed population data.'),
     ]
     return dict(observations=total_obs, indicators=total_ind, sources=total_sources, data_quality_counts=class_counts, issues=issues, disclaimer='Automated screening only. It does not establish accuracy, comparability, representativeness, causal validity or fitness for clinical use. Review source documentation and methods before analysis.')
+
+
+@router.get('/indicators/{code}/provenance')
+def indicator_provenance(code: str, lang: str = 'en', db: Session = Depends(get_db)):
+    """Per-indicator provenance, coverage and content fingerprint; no inferred source validation."""
+    from .dataset import indicator_version
+
+    ind = db.scalar(
+        select(Indicator).options(joinedload(Indicator.source), joinedload(Indicator.disease))
+        .where(Indicator.code == code)
+    )
+    if ind is None:
+        from fastapi import HTTPException
+        raise HTTPException(404, 'Unknown indicator')
+
+    src = ind.source
+    total_countries = db.scalar(select(func.count()).select_from(Country)) or 0
+    overall = db.execute(
+        select(
+            func.count(Observation.id),
+            func.count(func.distinct(Observation.country_iso3)),
+            func.min(Observation.year),
+            func.max(Observation.year),
+            func.max(Observation.retrieved_at),
+        ).where(Observation.indicator_id == ind.id)
+    ).one()
+    n_obs, n_countries, year_min, year_max, last_retrieved = overall
+
+    country_rows = db.execute(
+        select(
+            Country.iso3, Country.name_en, Country.name_fa,
+            func.count(Observation.id), func.min(Observation.year), func.max(Observation.year),
+            func.max(Observation.retrieved_at),
+        )
+        .join(Observation, Observation.country_iso3 == Country.iso3)
+        .where(Observation.indicator_id == ind.id)
+        .group_by(Country.iso3, Country.name_en, Country.name_fa)
+        .order_by(Country.name_en)
+    ).all()
+
+    countries = []
+    for iso3, name_en, name_fa, count, y_min, y_max, retrieved in country_rows:
+        qrows = db.execute(
+            select(Observation.data_quality, func.count())
+            .where(Observation.indicator_id == ind.id, Observation.country_iso3 == iso3)
+            .group_by(Observation.data_quality)
+        ).all()
+        countries.append(dict(
+            iso3=iso3,
+            name=(name_fa or name_en) if lang == 'fa' else name_en,
+            observations=int(count),
+            year_min=y_min,
+            year_max=y_max,
+            last_retrieved_at=retrieved.isoformat() + 'Z' if retrieved else None,
+            quality_counts={str(k or 'unspecified'): int(v) for k, v in qrows},
+        ))
+
+    quality_rows = db.execute(
+        select(Observation.data_quality, func.count())
+        .where(Observation.indicator_id == ind.id)
+        .group_by(Observation.data_quality)
+    ).all()
+    sex_groups = sorted(set(db.scalars(
+        select(Observation.sex).where(Observation.indicator_id == ind.id).distinct()
+    )))
+    age_groups = sorted(set(db.scalars(
+        select(Observation.age_group).where(Observation.indicator_id == ind.id).distinct()
+    )))
+
+    return dict(
+        indicator=dict(
+            code=ind.code,
+            name=(ind.name_fa or ind.name_en) if lang == 'fa' else ind.name_en,
+            measure=ind.measure,
+            unit=ind.unit,
+            external_code=ind.external_code,
+            external_name=ind.external_name,
+            age_standardized=bool(ind.age_standardized),
+            higher_is_worse=bool(ind.higher_is_worse),
+            disease=(ind.disease.name_fa or ind.disease.name_en) if lang == 'fa' and ind.disease else (ind.disease.name_en if ind.disease else None),
+        ),
+        source=dict(
+            code=src.code,
+            name=src.name,
+            url=src.url,
+            citation=src.citation,
+            license=src.license,
+            is_synthetic=bool(src.is_synthetic),
+            license_recorded=bool((src.license or '').strip()),
+            url_recorded=bool((src.url or '').strip()),
+            citation_recorded=bool((src.citation or '').strip()),
+        ),
+        dataset=dict(
+            observations=int(n_obs or 0),
+            countries_with_data=int(n_countries or 0),
+            countries_in_catalogue=int(total_countries),
+            country_coverage_pct=round(100 * n_countries / total_countries, 1) if total_countries else 0,
+            year_min=year_min,
+            year_max=year_max,
+            last_retrieved_at=last_retrieved.isoformat() + 'Z' if last_retrieved else None,
+            content_fingerprint=indicator_version(db, ind),
+            fingerprint_method='SHA-256 prefix (12 hex characters) over ordered observation keys and values; excludes source metadata and retrieval timestamps.',
+            quality_counts={str(k or 'unspecified'): int(v) for k, v in quality_rows},
+            sex_groups=sex_groups,
+            age_groups=age_groups,
+        ),
+        country_coverage=countries,
+        limitations=[
+            'A content fingerprint identifies the current loaded observation content; it is not a historical archive or a signed provenance certificate.',
+            'Retrieved timestamps record ingestion metadata and do not independently verify when the original provider published the data.',
+            'Country coverage is relative to the countries registered in this Atlas, not the source provider universe.',
+            'Source metadata are transcribed registry fields; missing metadata are unknown, not proof that a source has no licence or citation.',
+            'Automated metadata checks do not establish scientific validity, representativeness, comparability or fitness for clinical use.',
+        ],
+    )
