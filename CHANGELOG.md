@@ -28,3 +28,8 @@
 - Added bilingual API guide with public catalogue/search endpoints, CSV export, datapackage metadata and responsible-use guidance.
 - Added API guide to navigation and sitemap.
 - Sitemap now attempts to expand disease pages from the backend disease catalogue filtered to entries with indicators, and countries from backend catalogue; it falls back to conservative curated lists if unavailable during build.
+
+## Research and data transparency layer
+- Added data coverage endpoint and bilingual coverage matrix page with a clearly labelled descriptive index.
+- Added filtered research workspace exports for selected indicators, countries, years, sex and age group.
+- Research CSVs include source, licence, data-class and uncertainty fields where present.
