@@ -172,7 +172,7 @@ export default function OperationsPage() {
           {data.signals_for_review.length === 0 ? <p>{t.noSignals}</p> : <div className="ops-signal-grid">{data.signals_for_review.map((signal) => <article className="ops-signal-card" key={signal.slug}>
             <div className="ops-signal-top"><strong>{signal.disease}</strong><span className="ops-pill">{signal.level.replaceAll("_", " ")}</span></div>
             <dl><div><dt>{t.dataDate}</dt><dd>{signal.as_of}</dd></div><div><dt>{t.weeks}</dt><dd>{number(signal.weeks_behind_today)}</dd></div><div><dt>{t.countries}</dt><dd>{number(signal.countries_to_review)}</dd></div></dl>
-            <a href={`/${fa ? "fa" : "en"}/surveillance/${signal.slug}`}>{fa ? "مشاهده پایش" : "Open surveillance"}</a>
+            <a href={`/${fa ? "fa" : "en"}/surveillance`}>{fa ? "مشاهده پایش" : "Open surveillance"}</a>
           </article>)}</div>}
         </section>
 
