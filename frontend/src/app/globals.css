@@ -530,3 +530,21 @@ html[data-theme="dark"] .pulse-fresh { color: #5FD3A1; } html[data-theme="dark"]
 .pulse-aging .pulse-dot { background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
 .pulse-table td:nth-child(2) { max-inline-size: 34ch; }
 .viz h2 { margin-block: 2rem 0.5rem; }
+
+/* ---------- homepage discovery pathways ---------- */
+.home-discovery { padding-block: 44px 8px; }
+.discovery-heading { max-inline-size: 72ch; margin-block-end: 22px; }
+.discovery-heading .eyebrow { color: var(--ui); font-size: .78rem; font-weight: 800; letter-spacing: .09em; margin-block-end: 5px; }
+.discovery-heading h2 { font-size: clamp(1.45rem, 2.4vw, 2rem); margin-block-end: 6px; }
+.discovery-heading p:last-child { color: var(--muted); margin: 0; }
+.discovery-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+@media (min-width: 650px) { .discovery-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (min-width: 1100px) { .discovery-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+.discovery-card { display: grid; grid-template-columns: 42px minmax(0,1fr) 18px; gap: 14px; align-items: start; min-block-size: 120px; padding: 18px; border: 1px solid var(--line); border-radius: 5px; background: var(--paper); text-decoration: none; color: var(--ink); transition: border-color .15s, transform .15s, box-shadow .15s; }
+.discovery-card:hover { color: var(--ink); border-color: var(--ui); transform: translateY(-2px); box-shadow: 0 6px 18px rgba(17,32,46,.06); }
+.discovery-icon { display: grid; place-items: center; inline-size: 42px; block-size: 42px; background: var(--ui-soft); color: var(--ui); font-size: 1.45rem; font-weight: 800; border-radius: 4px; }
+.discovery-card-copy { display: grid; gap: 5px; }
+.discovery-card-copy strong { font-size: 1.02rem; }
+.discovery-card-copy span { color: var(--muted); font-size: .88rem; line-height: 1.6; }
+.discovery-arrow { color: var(--ui); font-weight: 800; }
+html[lang="fa"] .discovery-arrow { transform: scaleX(-1); }

@@ -13,7 +13,8 @@ export function generateStaticParams() {
 
 export const metadata: Metadata = {
   title: "Global Health Atlas · اطلس سلامت جهانی",
-  description: "Open disease statistics for every country, for clinicians.",
+  description: "Explore global disease data, epidemiological trends, statistical surveillance signals, country comparisons and research tools with transparent methods and sources.",
+  openGraph: { title: "Global Health Atlas", description: "Global epidemiological data, trends, surveillance and research tools." },
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg" },
 };

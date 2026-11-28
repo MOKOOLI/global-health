@@ -20,6 +20,10 @@ const C = {
       { href: "surveillance", t: "هشدار زودهنگام", d: "وضعیت هفتگی هر کشور: اندمیک، تحت نظر یا بالاتر از حد انتظار؛ الگوی چندکشوری و ماشین زمان." },
       { href: "viz", t: "نمودارهای زنده", d: "پایش تازگی داده (هفتگی، هشدار، سالانه)، حباب‌های متحرک، شبکه‌ی شباهت کشورها و روایت زوم‌پذیر، همه از داده‌ی بارگذاری‌شده." },
       { href: "learn", t: "آموزش", d: "واژه‌نامه، نحوه‌ی خواندن نمودار و بازپخش شیوع‌های واقعی برای کلاس و مطالعه." },
+      { href: "compare", t: "مقایسه کشورها", d: "شاخص‌های سلامت کشورها را کنار هم ببینید؛ همراه با سال داده، واحد و محدودیت مقایسه." },
+      { href: "tools", t: "ابزارهای پژوهشی", d: "محاسبات و ابزارهای کاربردی برای اپیدمیولوژی، تحلیل داده و پژوهش سلامت." },
+      { href: "data", t: "داده و API", d: "منابع، مجوزها، پوشش داده و مسیر دسترسی به داده‌های بارگذاری‌شده." },
+      { href: "about", t: "روش و منابع", d: "روش‌های محاسبه، فرض‌ها، اعتبارسنجی، محدودیت‌ها و منابع علمی." },
     ],
     trustTitle: "چرا می‌شود به آن اتکا کرد، و کجا نباید",
     trust: [
@@ -40,6 +44,10 @@ const C = {
       { href: "surveillance", t: "Early warning", d: "Weekly status for each country: endemic, watch or above expected; multi-country patterns and a time machine." },
       { href: "viz", t: "Live charts", d: "A pulse view that shows how fresh each number is (weekly, alerts, annual), animated bubbles, a country similarity network and a zoomable story, all built from the loaded data." },
       { href: "learn", t: "Learn", d: "Glossary, how to read a chart, and replays of real outbreaks for class and self-study." },
+      { href: "compare", t: "Country comparison", d: "Compare health indicators across countries, with data years, units and limitations." },
+      { href: "tools", t: "Research tools", d: "Practical tools for epidemiology, health data analysis and research." },
+      { href: "data", t: "Data & API", d: "Sources, licences, data coverage and access to loaded datasets." },
+      { href: "about", t: "Methods & sources", d: "Methods, assumptions, validation, limitations and scientific sources." },
     ],
     trustTitle: "Why you can rely on it, and where not to",
     trust: [
@@ -87,6 +95,30 @@ export default function Landing() {
       </section>
 
       <SignalStrip />
+
+      <section className="shell home-discovery" aria-label={L === "fa" ? "مسیرهای کاوش" : "Explore pathways"}>
+        <div className="discovery-heading">
+          <p className="eyebrow">{L === "fa" ? "کاوش اطلس" : "EXPLORE THE ATLAS"}</p>
+          <h2>{L === "fa" ? "از داده تا بینش" : "From data to insight"}</h2>
+          <p>{L === "fa" ? "به نقشه، پایش، مقایسه و ابزارهای پژوهشی دسترسی مستقیم داشته باشید." : "Go directly to maps, surveillance, country comparisons and research tools."}</p>
+        </div>
+        <div className="discovery-grid">
+          {[
+            { href: "explore", icon: "◎", title: L === "fa" ? "نقشه بیماری‌ها" : "Disease map", detail: L === "fa" ? "کاوش داده‌ها بر اساس بیماری، سنجه و کشور." : "Explore data by disease, measure and country." },
+            { href: "surveillance", icon: "⌁", title: L === "fa" ? "پایش و هشدار" : "Surveillance", detail: L === "fa" ? "بررسی سیگنال‌های آماری و الگوهای هفتگی." : "Review statistical signals and weekly patterns." },
+            { href: "compare", icon: "⇄", title: L === "fa" ? "مقایسه کشورها" : "Compare countries", detail: L === "fa" ? "شاخص‌های کشورها را با زمینه و محدودیت مقایسه کنید." : "Compare country indicators with context and caveats." },
+            { href: "tools", icon: "⌘", title: L === "fa" ? "ابزارهای پژوهشی" : "Research tools", detail: L === "fa" ? "محاسبات و ابزارهای کاربردی برای پژوهش سلامت." : "Practical calculators and tools for health research." },
+            { href: "viz", icon: "▥", title: L === "fa" ? "نمودار و تحلیل" : "Charts & analysis", detail: L === "fa" ? "روندها و نمایه‌های بصری داده‌های بارگذاری‌شده." : "Visual views of trends in loaded datasets." },
+            { href: "data", icon: "⌗", title: L === "fa" ? "داده و منابع" : "Data & sources", detail: L === "fa" ? "منابع، مجوزها، پوشش و دسترسی داده." : "Sources, licences, coverage and data access." },
+          ].map((item) => (
+            <Link href={`/${locale}/${item.href}`} className="discovery-card" key={item.href}>
+              <span className="discovery-icon" aria-hidden="true">{item.icon}</span>
+              <span className="discovery-card-copy"><strong>{item.title}</strong><span>{item.detail}</span></span>
+              <span className="discovery-arrow" aria-hidden="true">↗</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       <section className="shell paths" aria-label="sections">
         {t.paths.map((p) => (
