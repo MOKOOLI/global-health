@@ -15,16 +15,6 @@ const C = {
     a1: "کاوش در نقشه", a2: "درس بازپخش شیوع",
     replayTitle: "COVID-19، از ۲۰۲۰ تا ۲۰۲۳، هفته به هفته",
     replayNote: "هر هفته فقط با داده‌ی همان زمان محاسبه شده؛ همان کاری که امروز هم برای هشدار انجام می‌شود.",
-    paths: [
-      { href: "explore", t: "کاوش", d: "نقشه‌ی بروز، شیوع و مرگ‌ومیر برای بیماری‌های دارای داده (فهرست ۱۲۰+ بیماری در حال تکمیل است) و همه‌ی کشورها، با روند، پیش‌بینی و توضیح." },
-      { href: "surveillance", t: "هشدار زودهنگام", d: "وضعیت هفتگی هر کشور: اندمیک، تحت نظر یا بالاتر از حد انتظار؛ الگوی چندکشوری و ماشین زمان." },
-      { href: "viz", t: "نمودارهای زنده", d: "پایش تازگی داده (هفتگی، هشدار، سالانه)، حباب‌های متحرک، شبکه‌ی شباهت کشورها و روایت زوم‌پذیر، همه از داده‌ی بارگذاری‌شده." },
-      { href: "learn", t: "آموزش", d: "واژه‌نامه، نحوه‌ی خواندن نمودار و بازپخش شیوع‌های واقعی برای کلاس و مطالعه." },
-      { href: "compare", t: "مقایسه کشورها", d: "شاخص‌های سلامت کشورها را کنار هم ببینید؛ همراه با سال داده، واحد و محدودیت مقایسه." },
-      { href: "tools", t: "ابزارهای پژوهشی", d: "محاسبات و ابزارهای کاربردی برای اپیدمیولوژی، تحلیل داده و پژوهش سلامت." },
-      { href: "data", t: "داده و API", d: "منابع، مجوزها، پوشش داده و مسیر دسترسی به داده‌های بارگذاری‌شده." },
-      { href: "about", t: "روش و منابع", d: "روش‌های محاسبه، فرض‌ها، اعتبارسنجی، محدودیت‌ها و منابع علمی." },
-    ],
     trustTitle: "چرا می‌شود به آن اتکا کرد، و کجا نباید",
     trust: [
       ["هر عدد برچسب دارد", "گزارش‌شده، برآوردی یا مدل‌سازی‌شده؛ با منبع و مجوز."],
@@ -53,16 +43,6 @@ const C = {
     a1: "Explore the map", a2: "Replay an outbreak",
     replayTitle: "COVID-19, 2020 to 2023, week by week",
     replayNote: "Each week is computed using only the data known at that time, exactly as the live warning works today.",
-    paths: [
-      { href: "explore", t: "Explore", d: "Maps of incidence, prevalence and mortality for the diseases that have data loaded (a catalogue of 120+ is being filled in) and every country, with trends, forecasts and plain-language findings." },
-      { href: "surveillance", t: "Early warning", d: "Weekly status for each country: endemic, watch or above expected; multi-country patterns and a time machine." },
-      { href: "viz", t: "Live charts", d: "A pulse view that shows how fresh each number is (weekly, alerts, annual), animated bubbles, a country similarity network and a zoomable story, all built from the loaded data." },
-      { href: "learn", t: "Learn", d: "Glossary, how to read a chart, and replays of real outbreaks for class and self-study." },
-      { href: "compare", t: "Country comparison", d: "Compare health indicators across countries, with data years, units and limitations." },
-      { href: "tools", t: "Research tools", d: "Practical tools for epidemiology, health data analysis and research." },
-      { href: "data", t: "Data & API", d: "Sources, licences, data coverage and access to loaded datasets." },
-      { href: "about", t: "Methods & sources", d: "Methods, assumptions, validation, limitations and scientific sources." },
-    ],
     trustTitle: "Why you can rely on it, and where not to",
     trust: [
       ["Every number is labelled", "Reported, estimated or modelled, with its source and licence."],
@@ -136,16 +116,10 @@ export default function Landing() {
             { href: "surveillance", icon: "⌁", title: L === "fa" ? "پایش و هشدار" : "Surveillance", detail: L === "fa" ? "بررسی سیگنال‌های آماری و الگوهای هفتگی." : "Review statistical signals and weekly patterns." },
             { href: "compare", icon: "⇄", title: L === "fa" ? "مقایسه کشورها" : "Compare countries", detail: L === "fa" ? "شاخص‌های کشورها را با زمینه و محدودیت مقایسه کنید." : "Compare country indicators with context and caveats." },
             { href: "tools", icon: "⌘", title: L === "fa" ? "ابزارهای پژوهشی" : "Research tools", detail: L === "fa" ? "محاسبات و ابزارهای کاربردی برای پژوهش سلامت." : "Practical calculators and tools for health research." },
-            { href: "viz", icon: "▥", title: L === "fa" ? "نمودار و تحلیل" : "Charts & analysis", detail: L === "fa" ? "روندها و نمایه‌های بصری داده‌های بارگذاری‌شده." : "Visual views of trends in loaded datasets." },
-            { href: "data", icon: "⌗", title: L === "fa" ? "داده و منابع" : "Data & sources", detail: L === "fa" ? "منابع، مجوزها، پوشش و دسترسی داده." : "Sources, licences, coverage and data access." },
             { href: "student-hub", icon: "✦", title: L === "fa" ? "مرکز یادگیری" : "Student hub", detail: L === "fa" ? "سواد داده سلامت، اپیدمیولوژی و خواندن نمودار." : "Health-data literacy, epidemiology and chart reading." },
-            { href: "contribute", icon: "↗", title: L === "fa" ? "مشارکت جهانی" : "Contribute", detail: L === "fa" ? "گزارش خطا، ترجمه و بازبینی علمی." : "Report issues, translate and review." },
+            { href: "data", icon: "⌗", title: L === "fa" ? "داده و منابع" : "Data & sources", detail: L === "fa" ? "منابع، مجوزها، پوشش و دسترسی داده." : "Sources, licences, coverage and data access." },
             { href: "coverage", icon: "▤", title: L === "fa" ? "ماتریس پوشش" : "Coverage matrix", detail: L === "fa" ? "میزان پوشش کشورها، سال‌ها و ردیف‌های داده." : "Country, time and record coverage." },
-            { href: "research-workspace", icon: "⌘", title: L === "fa" ? "فضای پژوهش" : "Research workspace", detail: L === "fa" ? "انتخاب شاخص و فیلتر و دریافت CSV پژوهشی." : "Filter indicators and download research CSV." },
-            { href: "data-quality", icon: "✓", title: L === "fa" ? "بررسی کیفیت داده" : "Data quality", detail: L === "fa" ? "بررسی‌های خودکار و محدودیت‌های داده." : "Automated screening and data limitations." },
-            { href: "reproducibility", icon: "↺", title: L === "fa" ? "بازتولید تحلیل" : "Reproducibility", detail: L === "fa" ? "ثبت تنظیمات و استناد پیشنهادی تحلیل." : "Capture analysis settings and a suggested citation." },
-            { href: "review-workflow", icon: "⚑", title: L === "fa" ? "بازبینی علمی" : "Scientific review", detail: L === "fa" ? "مشارکت شفاف در بازبینی منابع و روش‌ها." : "Contribute to source and method review." },
-            { href: "concept-explorer", icon: "◇", title: L === "fa" ? "کاوش مفهومی" : "Concept explorer", detail: L === "fa" ? "مسیرهای یادگیری میان داده، روش و منابع." : "Learning paths across data, methods and sources." },
+            { href: "contribute", icon: "↗", title: L === "fa" ? "مشارکت جهانی" : "Contribute", detail: L === "fa" ? "گزارش خطا، ترجمه و بازبینی علمی." : "Report issues, translate and review." },
           ].map((item) => (
             <Link href={`/${locale}/${item.href}`} className="discovery-card" key={item.href}>
               <span className="discovery-icon" aria-hidden="true">{item.icon}</span>
@@ -154,15 +128,6 @@ export default function Landing() {
             </Link>
           ))}
         </div>
-      </section>
-
-      <section className="shell paths" aria-label="sections">
-        {t.paths.map((p) => (
-          <Link key={p.href} href={`/${locale}/${p.href}`} className="path">
-            <h2>{p.t}</h2>
-            <p>{p.d}</p>
-          </Link>
-        ))}
       </section>
 
       <section className="shell mission" aria-labelledby="atlas-mission-heading">
