@@ -11,7 +11,7 @@ export default function WarmupNote() {
   useEffect(() => onSlowChange(setSlow), []);
   if (!slow) return null;
   return (
-    <p className="notice" role="status" style={{ margin: "0.5rem auto", maxWidth: "60rem" }}>
+    <p className="notice shell warmup-notice" role="status">
       {locale === "fa"
         ? "سرور پس از مدتی بی‌کاری در حال بیدار شدن است؛ حدود یک دقیقه صبر کنید. داده‌ها از دست نرفته‌اند."
         : "The server is waking up after being idle. This can take up to a minute; no data has been lost."}
