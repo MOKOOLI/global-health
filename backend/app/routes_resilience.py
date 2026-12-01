@@ -62,28 +62,38 @@ async def live_assessment(db: Session = Depends(get_db)):
     """On-demand external probes plus a real DB query. Results are timestamped, not uptime guarantees."""
     async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), headers={"User-Agent": "GlobalHealthAtlas-ResilienceProbe/1.0"}) as client:
         external = await asyncio.gather(*[_probe(client, *target) for target in TARGETS])
+    database_ready = True
     try:
         db.execute(select(1))
         database = {"component": "database", "label": "Application database", "status": "healthy",
                     "http_status": None, "latency_ms": None, "checked_at": datetime.utcnow().isoformat() + "Z",
                     "evidence": "SQL SELECT 1 from this API instance"}
     except Exception as exc:  # noqa: BLE001
+        database_ready = False
+        db.rollback()
         database = {"component": "database", "label": "Application database", "status": "degraded",
                     "http_status": None, "latency_ms": None, "checked_at": datetime.utcnow().isoformat() + "Z",
                     "evidence": "database query failed", "error_type": type(exc).__name__}
     checks = [*external, database]
     overall = "degraded" if any(c["status"] == "degraded" for c in checks) else ("unknown" if any(c["status"] == "unknown" for c in checks) else "healthy")
-    # Persist only state transitions, avoiding a row for every refresh.
-    for check in checks:
-        previous = db.scalar(select(ResilienceEvent).where(
-            ResilienceEvent.event_type == "probe_transition",
-            ResilienceEvent.component == check["component"]
-        ).order_by(ResilienceEvent.id.desc()).limit(1))
-        if previous is None or previous.status != check["status"]:
-            _record(db, "probe_transition", check["component"], check["status"],
-                    f'{check["label"]}: {check["status"]}', {"evidence": check["evidence"], "http_status": check.get("http_status")})
+    # Persist only state transitions, avoiding a row for every refresh. If DB is down,
+    # return the live probe results without pretending that event persistence succeeded.
+    persistence = "available" if database_ready else "unavailable"
+    if database_ready:
+        try:
+            for check in checks:
+                previous = db.scalar(select(ResilienceEvent).where(
+                    ResilienceEvent.event_type == "probe_transition",
+                    ResilienceEvent.component == check["component"]
+                ).order_by(ResilienceEvent.id.desc()).limit(1))
+                if previous is None or previous.status != check["status"]:
+                    _record(db, "probe_transition", check["component"], check["status"],
+                            f'{check["label"]}: {check["status"]}', {"evidence": check["evidence"], "http_status": check.get("http_status")})
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            persistence = "unavailable"
     return {"assessment": overall, "assessed_at": datetime.utcnow().isoformat() + "Z",
-            "checks": checks, "mode": "live_probe", "limitations": [
+            "checks": checks, "event_persistence": persistence, "mode": "live_probe", "limitations": [
                 "A failed probe is not proof of a provider outage; network, DNS, TLS and transient errors can cause unknown results.",
                 "Vercel and Render are checked from the API runtime; this does not measure every user geography.",
                 "Neon is assessed through a real query from this API instance; provider control-plane status is not queried.",
