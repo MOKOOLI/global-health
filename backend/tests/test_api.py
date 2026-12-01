@@ -32,6 +32,12 @@ def test_security_headers_are_present(client):
     assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
     assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
 
+    # Middleware ordering must also protect early API-key rejection responses.
+    rejected = client.get("/api/meta", headers={"x-api-key": "invalid-key"})
+    assert rejected.status_code == 401
+    assert rejected.headers["x-content-type-options"] == "nosniff"
+    assert rejected.headers["x-frame-options"] == "DENY"
+
 
 def test_meta_flags_synthetic(client):
     m = client.get("/api/meta").json()
