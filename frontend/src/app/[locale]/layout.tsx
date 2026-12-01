@@ -15,7 +15,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const { locale } = await params;
   const fa = locale !== "en";
-  const title = fa ? "اطلس سلامت جهانی | داده‌های اپیدمیولوژی، پایش و مقایسه کشورها" : "Global Health Atlas | Epidemiological Data, Surveillance & Country Comparisons";
+  const title = fa ? "اطلس سلامت جهانی | داده‌های سلامت، پایش و مقایسه کشورها" : "Global Health Atlas | Health Data, Surveillance & Country Comparisons";
   const description = fa
     ? "کاوش داده‌های بیماری‌ها، روندهای اپیدمیولوژیک، سیگنال‌های پایش آماری، مقایسه کشورها و ابزارهای پژوهش سلامت با روش‌ها و منابع شفاف."
     : "Explore disease data, epidemiological trends, statistical surveillance signals, country comparisons and research tools with transparent methods and sources.";
