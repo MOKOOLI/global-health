@@ -71,6 +71,32 @@ export default function ComparePage() {
     return { ...series, first, last, change };
   }), [selectedSeries]);
 
+  // Compare countries only at a year represented in every series that has observations.
+  const matchedYear = useMemo(() => {
+    const populated = selectedSeries.filter(series => series.points.length > 0);
+    if (populated.length < 2) return null;
+    const shared = populated.reduce<Set<number>>((years, series, index) => {
+      const current = new Set(series.points.map(point => point.year));
+      return index === 0 ? current : new Set([...years].filter(year => current.has(year)));
+    }, new Set<number>());
+    return shared.size ? Math.max(...shared) : null;
+  }, [selectedSeries]);
+  const matchedValues = useMemo(() => matchedYear === null ? [] : selectedSeries.flatMap(series => {
+    const point = series.points.find(item => item.year === matchedYear);
+    return point ? [{ iso3: series.iso3, name: series.name, value: point.value, quality: point.quality }] : [];
+  }), [selectedSeries, matchedYear]);
+  const matchedRange = useMemo(() => {
+    if (matchedValues.length < 2) return null;
+    const values = matchedValues.map(item => item.value);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    return { min, max, spread: min !== 0 ? ((max - min) / Math.abs(min)) * 100 : null };
+  }, [matchedValues]);
+  const latestYearGap = useMemo(() => {
+    const latest = summaries.map(item => item.last?.year).filter((year): year is number => year !== undefined);
+    return latest.length > 1 ? Math.max(...latest) - Math.min(...latest) : 0;
+  }, [summaries]);
+
   const addCountry = (iso: string) => {
     if (!iso) return;
     setIsos(current => current.includes(iso) || current.length >= 8 ? current : [...current, iso]);
@@ -179,6 +205,8 @@ export default function ComparePage() {
                   <th className="num">{fa ? "آخرین مقدار" : "Latest value"}</th>
                   <th className="num">{fa ? "اولین مقدار" : "First value"}</th>
                   <th className="num">{fa ? "تغییر نسبی" : "Relative change"}</th>
+                  <th>{fa ? "کیفیت آخرین داده" : "Latest data quality"}</th>
+                  <th className="num">{fa ? "بازه عدم‌قطعیت" : "Uncertainty interval"}</th>
                   <th className="num">{fa ? "تعداد مشاهدات" : "Observations"}</th>
                 </tr></thead>
                 <tbody>{summaries.map(s => <tr key={s.iso3}>
@@ -187,6 +215,8 @@ export default function ComparePage() {
                   <td className="num">{s.last ? num(s.last.value) : "—"}</td>
                   <td className="num">{s.first ? num(s.first.value) : "—"}</td>
                   <td className="num">{s.change === null ? "—" : `${s.change > 0 ? "+" : ""}${num(s.change,1)}%`}</td>
+                  <td>{s.last ? (s.last.quality || (fa ? "ثبت نشده" : "Not reported")) : "—"}</td>
+                  <td className="num">{s.last && (s.last.low != null || s.last.high != null) ? `${s.last.low != null ? num(s.last.low) : "—"} – ${s.last.high != null ? num(s.last.high) : "—"}` : "—"}</td>
                   <td className="num">{num(s.points.length,0)}</td>
                 </tr>)}</tbody>
               </table>
@@ -194,6 +224,39 @@ export default function ComparePage() {
             <p className="muted small">{fa
               ? "تغییر نسبی صرفاً اختلاف اولین و آخرین مشاهده موجود در بازه انتخابی است؛ به‌معنای اثر علّی، روند آماری معنادار یا مقایسه هم‌زمان سالانه نیست."
               : "Relative change is the difference between the first and last available observations in the selected window. It is not a causal effect, a test of statistical significance or proof of like-for-like annual comparability."}</p>
+          </section>
+
+          <section className="card" style={{marginTop:20}}>
+            <h2>{fa ? "مقایسه هم‌سال کشورها" : "Matched-year country comparison"}</h2>
+            {matchedYear !== null && matchedValues.length >= 2 ? (
+              <>
+                <p className="muted small">{fa
+                  ? `همه مقادیر زیر مربوط به سال مشترک ${num(matchedYear,0)} هستند؛ این مقایسه اختلاف سال گزارش‌دهی را برای این برش کاهش می‌دهد، اما تفاوت تعریف و پوشش شاخص را برطرف نمی‌کند.`
+                  : `All values below refer to the shared year ${num(matchedYear,0)}. This removes reporting-year mismatch for this snapshot, but does not resolve differences in indicator definitions or coverage.`}</p>
+                <div className="table-wrap">
+                  <table>
+                    <thead><tr>
+                      <th>{fa ? "کشور" : "Country"}</th>
+                      <th className="num">{fa ? "مقدار در سال مشترک" : "Value in matched year"}</th>
+                      <th>{fa ? "کیفیت داده" : "Data quality"}</th>
+                    </tr></thead>
+                    <tbody>{matchedValues.map(item => <tr key={item.iso3}>
+                      <td>{item.name}</td>
+                      <td className="num">{num(item.value)}</td>
+                      <td>{item.quality || (fa ? "ثبت نشده" : "Not reported")}</td>
+                    </tr>)}</tbody>
+                  </table>
+                </div>
+                {matchedRange && <p className="muted small">{fa
+                  ? `دامنه مقادیر در سال مشترک: ${num(matchedRange.min)} تا ${num(matchedRange.max)} ${unitLabel}. ${matchedRange.spread === null ? "درصد اختلاف محاسبه نشد؛ مقدار مرجع صفر است." : `دامنه اختلاف نسبت به کمترین مقدار: ${num(matchedRange.spread,1)}٪.`}`
+                  : `Range in the matched year: ${num(matchedRange.min)} to ${num(matchedRange.max)} ${unitLabel}. ${matchedRange.spread === null ? "Percentage spread is not calculated because the minimum is zero." : `Spread relative to the minimum: ${num(matchedRange.spread,1)}%.`}`}</p>}
+              </>
+            ) : <p className="muted small">{fa
+              ? "برای شاخص و بازه انتخابی، حداقل دو کشور سال مشاهده مشترک ندارند؛ بنابراین مقایسه هم‌سال محاسبه نشد."
+              : "At least two countries do not share an observation year for this indicator and selected window, so a matched-year comparison is unavailable."}</p>}
+            {latestYearGap > 1 && <p className="error small" role="note">{fa
+              ? `هشدار: آخرین سال داده کشورها تا ${num(latestYearGap,0)} سال با هم اختلاف دارد. مقادیر آخرین سال را مستقیماً کنار هم تفسیر نکنید.`
+              : `Warning: countries' latest observations span ${num(latestYearGap,0)} years. Do not interpret latest values as a same-year comparison.`}</p>}
           </section>
 
           <section className="card" style={{marginTop:20}}>
