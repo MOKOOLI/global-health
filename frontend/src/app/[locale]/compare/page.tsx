@@ -243,7 +243,7 @@ export default function ComparePage() {
                     <tbody>{matchedValues.map(item => <tr key={item.iso3}>
                       <td>{item.name}</td>
                       <td className="num">{num(item.value)}</td>
-                      <td>{item.quality || (fa ? "ثبت نشده" : "Not reported")}</td>
+                      <td>{item.quality ? label("data_quality", item.quality) : (fa ? "ثبت نشده" : "Not reported")}</td>
                     </tr>)}</tbody>
                   </table>
                 </div>
@@ -264,6 +264,7 @@ export default function ComparePage() {
             <dl className="definition-list">
               <dt>{fa ? "کد شاخص" : "Indicator code"}</dt><dd>{trend.data.indicator.code}</dd>
               <dt>{fa ? "واحد" : "Unit"}</dt><dd>{trend.data.indicator.unit}</dd>
+              <dt>{fa ? "استانداردسازی سنی" : "Age standardization"}</dt><dd>{trend.data.indicator.age_standardized ? (fa ? "بله" : "Yes") : (fa ? "خیر / گزارش نشده" : "No / not reported")}</dd>
               <dt>{fa ? "منبع" : "Source"}</dt><dd>{trend.data.indicator.source.name}</dd>
               <dt>{fa ? "مجوز منبع" : "Source licence"}</dt><dd>{trend.data.indicator.source.license || (fa ? "ثبت نشده" : "Not specified")}</dd>
               <dt>{fa ? "نوع داده منبع" : "Source data type"}</dt><dd>{trend.data.indicator.source.is_synthetic ? (fa ? "آزمایشی / مصنوعی" : "Synthetic / demo") : (fa ? "غیرآزمایشی طبق فراداده منبع" : "Non-synthetic per source metadata")}</dd>
