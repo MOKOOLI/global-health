@@ -63,16 +63,17 @@ async def live_assessment(db: Session = Depends(get_db)):
     async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), headers={"User-Agent": "GlobalHealthAtlas-ResilienceProbe/1.0"}) as client:
         external = await asyncio.gather(*[_probe(client, *target) for target in TARGETS])
     database_ready = True
+    db_started = time.perf_counter()
     try:
         db.execute(select(1))
         database = {"component": "database", "label": "Application database", "status": "healthy",
-                    "http_status": None, "latency_ms": None, "checked_at": datetime.utcnow().isoformat() + "Z",
+                    "http_status": None, "latency_ms": round((time.perf_counter() - db_started) * 1000), "checked_at": datetime.utcnow().isoformat() + "Z",
                     "evidence": "SQL SELECT 1 from this API instance"}
     except Exception as exc:  # noqa: BLE001
         database_ready = False
         db.rollback()
         database = {"component": "database", "label": "Application database", "status": "degraded",
-                    "http_status": None, "latency_ms": None, "checked_at": datetime.utcnow().isoformat() + "Z",
+                    "http_status": None, "latency_ms": round((time.perf_counter() - db_started) * 1000), "checked_at": datetime.utcnow().isoformat() + "Z",
                     "evidence": "database query failed", "error_type": type(exc).__name__}
     checks = [*external, database]
     overall = "degraded" if any(c["status"] == "degraded" for c in checks) else ("unknown" if any(c["status"] == "unknown" for c in checks) else "healthy")
