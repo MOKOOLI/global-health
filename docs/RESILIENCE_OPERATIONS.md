@@ -46,6 +46,8 @@ The tabletop `backup_restore` exercise only records the plan. It does not claim 
 - Keep administrator history and simulation endpoints protected by the server-side token.
 - Do not expose provider secrets, database URLs, private origin details, or raw exception messages in public UI.
 - Do not run destructive fault injection against Production. Use tabletop exercises first, then isolated staging experiments.
-- Review API origin exposure and trusted-proxy configuration separately; never trust forwarded client IP headers from a directly reachable origin.
+- Review API origin exposure and trusted-proxy configuration separately; never trust forwarded client IP headers from a directly reachable origin. The repository Blueprint now defaults `TRUST_PROXY=false`; this does not retroactively change an existing Render service environment.
+- The current Render API service is publicly reachable. Verify its actual `TRUST_PROXY` runtime value in the Render dashboard and keep it false unless direct-origin access is restricted to a verified trusted proxy. Do not treat the Blueprint default as proof of the live setting.
 - Confirm the actual Render environment variables and service access settings before treating proxy or rate-limit controls as verified.
+- The frontend and API now apply baseline browser security headers (MIME sniffing, framing, referrer and permissions policy; HSTS on HTTPS responses). A restrictive Content-Security-Policy is intentionally deferred until inline and third-party asset requirements are inventoried and tested.
 - Establish measured RTO/RPO with service owners; illustrative targets in the UI are not approved SLAs.
