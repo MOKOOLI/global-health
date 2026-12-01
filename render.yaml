@@ -14,5 +14,7 @@ services:
         value: https://YOUR-SITE.vercel.app
       - key: PUBLIC_URL
         value: https://YOUR-SITE.vercel.app
+      # The API origin is publicly reachable; do not trust caller-supplied X-Forwarded-For.
+      # Enable only after origin access is restricted to a verified trusted proxy.
       - key: TRUST_PROXY
-        value: "true"
+        value: "false"
