@@ -39,6 +39,29 @@ def test_security_headers_are_present(client):
     assert rejected.headers["x-frame-options"] == "DENY"
 
 
+
+def test_source_health_redacts_internal_failure_details(client):
+    from datetime import datetime
+    from app.models import EtlRun
+
+    with SessionLocal() as db:
+        db.add(EtlRun(
+            job="test-sanitized-source",
+            started_at=datetime.utcnow(),
+            finished_at=datetime.utcnow(),
+            rows_written=0,
+            status="failed",
+            message="credential=must-not-be-public",
+        ))
+        db.commit()
+
+    response = client.get("/api/health/sources")
+    assert response.status_code == 200
+    job = next(item for item in response.json()["jobs"] if item["job"] == "test-sanitized-source")
+    assert job["last_failure_message"] == "Upstream ETL failure; internal details withheld."
+    assert "must-not-be-public" not in response.text
+
+
 def test_meta_flags_synthetic(client):
     m = client.get("/api/meta").json()
     assert m["has_synthetic"] is True
