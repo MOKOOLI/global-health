@@ -24,6 +24,15 @@ def client():
         yield c
 
 
+def test_security_headers_are_present(client):
+    response = client.get("/api/meta")
+    assert response.status_code == 200
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert response.headers["permissions-policy"] == "camera=(), microphone=(), geolocation=()"
+
+
 def test_meta_flags_synthetic(client):
     m = client.get("/api/meta").json()
     assert m["has_synthetic"] is True
