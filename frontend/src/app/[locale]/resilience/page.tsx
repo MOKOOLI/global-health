@@ -26,7 +26,7 @@ export default function ResiliencePage() {
   const [refresh, setRefresh] = useState(0);
   const [expanded, setExpanded] = useState<string | null>("architecture");
   type LiveCheck = { component:string; label:string; status:string; http_status:number|null; latency_ms:number|null; checked_at:string; evidence:string; error_type?:string };
-  type LiveData = { assessment:string; assessed_at:string; checks:LiveCheck[]; limitations:string[] };
+  type LiveData = { assessment:string; assessed_at:string; checks:LiveCheck[]; limitations:string[]; event_persistence?:string };
   type AuditEvent = { id:number; event_type:string; component:string; status:string; summary:string; details:Record<string,unknown>; created_at:string };
   const [live,setLive] = useState<LiveData|null>(null);
   const [liveLoading,setLiveLoading] = useState(false);
@@ -130,7 +130,7 @@ export default function ResiliencePage() {
         <div className="res-section-head"><div><span className="res-index">LIVE / ACTIVE TELEMETRY</span><h2>{fa?"ارزیابی زنده زیرساخت":"Live infrastructure assessment"}</h2><p>{fa?"پروب‌های واقعی HTTP از محیط API به وب‌سایت و endpoint سلامت API، به‌علاوه پرس‌وجوی واقعی دیتابیس. به‌روزرسانی خودکار هر ۶۰ ثانیه هنگام باز بودن صفحه.":"Real HTTP probes from the API runtime to the website and API health endpoint, plus a real database query. Auto-refreshes every 60 seconds while this page is open."}</p></div><button className="btn" type="button" onClick={()=>void runLive()} disabled={liveLoading}>{liveLoading?(fa?"در حال بررسی…":"Checking…"):(fa?"اجرای ارزیابی زنده":"Run live assessment")}</button></div>
         <div className="res-live-banner"><div><span className="res-live-pulse"/><b>{fa?"وضعیت کلی ارزیابی":"Overall assessment"}</b></div><strong className={live?.assessment==="healthy"?"good":live?.assessment==="degraded"?"bad":"neutral"}>{!live?(fa?"هنوز بررسی نشده":"Not assessed"):live.assessment==="healthy"?(fa?"پاسخ‌گو":"Responsive"):live.assessment==="degraded"?(fa?"اختلال مشاهده شد":"Degraded"):(fa?"نامشخص":"Unknown")}</strong><small>{live?time(live.assessed_at,fa):(fa?"بدون داده":"No data")}</small></div>
         <div className="res-live-grid">{(live?.checks??[]).map(check=><article className="res-live-card" key={check.component}><div><b>{check.label}</b><span className={"res-live-status "+(check.status==="healthy"?"is-good":check.status==="degraded"?"is-bad":"is-unknown")}>{check.status}</span></div><strong>{check.latency_ms==null?"—":fmt(check.latency_ms,fa)+(fa?" میلی‌ثانیه":" ms")}</strong><small>{check.http_status==null?(check.error_type||check.evidence):"HTTP "+check.http_status+" · "+check.evidence}</small><small>{time(check.checked_at,fa)}</small></article>)}</div>
-        <ul className="res-live-limitations">{(live?.limitations??[fa?"ارزیابی هنوز اجرا نشده است.":"Assessment has not run yet."]).map((item,i)=><li key={i}>{item}</li>)}</ul>
+        <ul className="res-live-limitations">{(live?.limitations??[fa?"ارزیابی هنوز اجرا نشده است.":"Assessment has not run yet."]).map((item,i)=><li key={i}>{item}</li>)}</ul><p className="res-footnote">{fa?"ثبت تغییر وضعیت در دیتابیس: ":"Database event persistence: "}{live?.event_persistence??"—"}</p>
       </section>
 
       <section className="res-section res-admin-section">
@@ -172,7 +172,7 @@ export default function ResiliencePage() {
           </div>
           <div className="res-arch-branch"><span>{fa?"مسیر ارائه خدمت":"Serving path"}</span></div>
           <div className="res-arch-lane serving">
-            <div className="res-arch-node edge"><b>Vercel · Next.js</b><span>{fa?"رابط کاربری و لایه وب":"Web UI & frontend"}</span><small>{fa?"پایش مستقل هنوز متصل نیست":"Independent probe not connected"}</small></div>
+            <div className="res-arch-node edge"><b>Vercel · Next.js</b><span>{fa?"رابط کاربری و لایه وب":"Web UI & frontend"}</span><small>{fa?"پروب زنده از محیط API":"Live probe from API runtime"}</small></div>
             <div className="res-arrow">←</div>
             <div className="res-arch-node api"><b>Render · FastAPI</b><span>{fa?"API، محدودسازی و منطق سرویس":"API, rate limiting & service logic"}</span><small>{fa?"سلامت دیتابیس از endpoint عملیات":"DB health via operations endpoint"}</small></div>
             <div className="res-arrow">←</div>
