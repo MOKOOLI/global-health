@@ -41,6 +41,19 @@ app.add_middleware(
 limiter = apikeys.make_limiter(settings.redis_url)
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Apply baseline security headers to API and error responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 def _client_ip(request: Request) -> str:
     if settings.trust_proxy:
         fwd = request.headers.get("x-forwarded-for")
