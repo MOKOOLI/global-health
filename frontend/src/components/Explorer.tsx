@@ -5,7 +5,7 @@ import CiteDownload from "./CiteDownload";
 import { useEffect, useMemo, useState } from "react";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import type { DiseaseDetail, DiseaseItem, MapResp, TrendResp } from "@/lib/types";
+import type { CountryItem, DiseaseDetail, DiseaseItem, MapResp, TrendResp } from "@/lib/types";
 import Insights from "./Insights";
 import QualityBadge from "./QualityBadge";
 import TrendChart from "./TrendChart";
@@ -28,6 +28,8 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
 
   const diseases = useApi<DiseaseItem[]>("/diseases", { lang: locale, only_with_data: true });
   const list = diseases.data ?? [];
+  const countries = useApi<CountryItem[]>("/countries", { lang: locale });
+  const selectedCountry = countries.data?.find((country) => country.iso3 === iso) ?? null;
 
   useEffect(() => {
     if (!slug && list.length) setSlug(list[0].slug);
@@ -222,7 +224,14 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
         {!iso && <p className="muted">{t("click_country")}</p>}
         {iso && ind && (
           <>
-            <h2>{selectedRow?.name ?? iso}</h2>
+            <h2>{selectedCountry?.name ?? selectedRow?.name ?? iso}</h2>
+            <p className="small muted"><bdi dir="ltr">{iso}</bdi>
+              {selectedCountry?.region ? ` · ${selectedCountry.region}` : ""}
+              {selectedCountry?.income_group ? ` · ${selectedCountry.income_group}` : ""}
+            </p>
+            {selectedCountry?.population != null && (
+              <p className="small">{locale === "fa" ? "جمعیت ثبت‌شده" : "Recorded population"}: <b>{num(selectedCountry.population, 0)}</b></p>
+            )}
             {selectedRow ? (
               <p className="big-value">
                 <span>{num(selectedRow.value)}</span> <small>{unitLabel}</small>
@@ -238,7 +247,11 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
                 )}
               </p>
             )}
-            <p className="small"><Link href={`/${locale}/country/${iso}`}>{t("open_country")}</Link></p>
+            <p className="small panel-actions">
+              <Link href={`/${locale}/country/${iso}`}>{t("open_country")}</Link>
+              {" · "}
+              <Link href={`/${locale}/compare`}>{locale === "fa" ? "مقایسه کشورها" : "Compare countries"}</Link>
+            </p>
 
             {trend.data && trend.data.series.length > 0 && (
               <>
