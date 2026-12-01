@@ -901,3 +901,13 @@ button:disabled { cursor:not-allowed; opacity:.65; }
 @media(max-width:700px) { .atlas-command-head { align-items:flex-start; flex-direction:column; } .atlas-command-card { min-height:235px; } }
 @media(prefers-reduced-motion:no-preference) { .atlas-command-card { transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; } .atlas-command-card:hover { transform:translateY(-3px); border-color:color-mix(in srgb,var(--card-accent) 55%,var(--line)); box-shadow:0 12px 30px rgba(17,32,46,.08); } }
 html[data-theme="dark"] .atlas-command-card { background:linear-gradient(150deg,var(--paper),color-mix(in srgb,var(--card-accent) 11%,var(--paper))); }
+
+
+/* Accessible interactive map controls */
+.map-svg .country[role="button"] { cursor:pointer; }
+.map-svg .country[role="button"]:focus { outline:none; stroke:var(--ink); stroke-width:2.8; stroke-dasharray:5 3; }
+.map-svg .country.is-selected { stroke:var(--ink); stroke-width:2.4; }
+.map-tip { pointer-events:none; z-index:3; max-width:min(240px,70vw); }
+@media (prefers-reduced-motion:reduce) {
+  .map-svg .country { transition:none!important; }
+}
