@@ -25,6 +25,48 @@ export default function ResiliencePage() {
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [expanded, setExpanded] = useState<string | null>("architecture");
+  type LiveCheck = { component:string; label:string; status:string; http_status:number|null; latency_ms:number|null; checked_at:string; evidence:string; error_type?:string };
+  type LiveData = { assessment:string; assessed_at:string; checks:LiveCheck[]; limitations:string[] };
+  type AuditEvent = { id:number; event_type:string; component:string; status:string; summary:string; details:Record<string,unknown>; created_at:string };
+  const [live,setLive] = useState<LiveData|null>(null);
+  const [liveLoading,setLiveLoading] = useState(false);
+  const [adminToken,setAdminToken] = useState("");
+  const [events,setEvents] = useState<AuditEvent[]>([]);
+  const [adminMessage,setAdminMessage] = useState("");
+  const [simulationLoading,setSimulationLoading] = useState<string|null>(null);
+  const [simResult,setSimResult] = useState<string|null>(null);
+
+  async function runLive() {
+    setLiveLoading(true);
+    try {
+      const response = await fetch("/api/resilience/live",{cache:"no-store"});
+      if(!response.ok) throw new Error(String(response.status));
+      setLive(await response.json() as LiveData);
+    } catch { setAdminMessage(fa?"ارزیابی زنده دریافت نشد؛ وضعیت را سالم فرض نکنید.":"Live assessment unavailable; do not assume healthy status."); }
+    finally { setLiveLoading(false); }
+  }
+  async function loadEvents() {
+    setAdminMessage("");
+    try {
+      const response = await fetch("/api/resilience/events?limit=60",{headers:{Authorization:"Bearer "+adminToken},cache:"no-store"});
+      if(!response.ok) throw new Error(response.status===503?"admin_not_configured":String(response.status));
+      const result=await response.json();
+      setEvents(result.events as AuditEvent[]);
+      setAdminMessage(fa?"تاریخچه رخدادها دریافت شد.":"Event history loaded.");
+    } catch(e) { setAdminMessage(String(e).includes("admin_not_configured")?(fa?"توکن مدیریتی در تنظیمات سرور تعریف نشده است.":"Admin token is not configured on the server."):(fa?"دسترسی رد شد یا ارتباط برقرار نشد.":"Access denied or request failed.")); }
+  }
+  async function runSimulation(scenario:string) {
+    setSimulationLoading(scenario); setSimResult(null);
+    try {
+      const response=await fetch("/api/resilience/simulate",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+adminToken},body:JSON.stringify({scenario})});
+      const result=await response.json();
+      if(!response.ok) throw new Error(result.detail||String(response.status));
+      setSimResult((fa?"تمرین رومیزی ثبت شد: ":"Tabletop exercise recorded: ")+result.title+" — "+result.response_plan);
+      await loadEvents();
+    } catch(e) { setSimResult((fa?"تمرین ثبت نشد: ":"Exercise not recorded: ")+String(e)); }
+    finally { setSimulationLoading(null); }
+  }
+
 
   useEffect(() => {
     let active = true;
@@ -37,7 +79,13 @@ export default function ResiliencePage() {
     return () => { active = false; };
   }, [fa, refresh]);
 
-  const jobs = data?.source_jobs ?? [];
+
+  useEffect(() => {
+    void runLive();
+    const timer = window.setInterval(() => { void runLive(); }, 60000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+\n  const jobs = data?.source_jobs ?? [];
   const okJobs = jobs.filter(j => j.last_status === "ok").length;
   const failedJobs = jobs.filter(j => j.last_status === "failed").length;
   const maxAge = Math.max(1, ...jobs.map(j => j.age_hours ?? 0));
@@ -78,6 +126,32 @@ export default function ResiliencePage() {
         <button className="btn" type="button" onClick={()=>setRefresh(x=>x+1)} disabled={loading}>{fa?"به‌روزرسانی داده‌ها":"Refresh data"}</button>
       </div>
       {error && <div className="res-alert" role="alert">{fa?"اتصال به API عملیات برقرار نشد. شاخص‌های زنده نمایش داده نمی‌شوند؛ وضعیت را سالم فرض نکنید.":"Could not reach the operations API. Live metrics are unavailable; do not interpret this as a healthy state."}</div>}
+      <section className="res-section res-live-section">
+        <div className="res-section-head"><div><span className="res-index">LIVE / ACTIVE TELEMETRY</span><h2>{fa?"ارزیابی زنده زیرساخت":"Live infrastructure assessment"}</h2><p>{fa?"پروب‌های واقعی HTTP از محیط API به وب‌سایت و endpoint سلامت API، به‌علاوه پرس‌وجوی واقعی دیتابیس. به‌روزرسانی خودکار هر ۶۰ ثانیه هنگام باز بودن صفحه.":"Real HTTP probes from the API runtime to the website and API health endpoint, plus a real database query. Auto-refreshes every 60 seconds while this page is open."}</p></div><button className="btn" type="button" onClick={()=>void runLive()} disabled={liveLoading}>{liveLoading?(fa?"در حال بررسی…":"Checking…"):(fa?"اجرای ارزیابی زنده":"Run live assessment")}</button></div>
+        <div className="res-live-banner"><div><span className="res-live-pulse"/><b>{fa?"وضعیت کلی ارزیابی":"Overall assessment"}</b></div><strong className={live?.assessment==="healthy"?"good":live?.assessment==="degraded"?"bad":"neutral"}>{!live?(fa?"هنوز بررسی نشده":"Not assessed"):live.assessment==="healthy"?(fa?"پاسخ‌گو":"Responsive"):live.assessment==="degraded"?(fa?"اختلال مشاهده شد":"Degraded"):(fa?"نامشخص":"Unknown")}</strong><small>{live?time(live.assessed_at,fa):(fa?"بدون داده":"No data")}</small></div>
+        <div className="res-live-grid">{(live?.checks??[]).map(check=><article className="res-live-card" key={check.component}><div><b>{check.label}</b><span className={"res-live-status "+(check.status==="healthy"?"is-good":check.status==="degraded"?"is-bad":"is-unknown")}>{check.status}</span></div><strong>{check.latency_ms==null?"—":fmt(check.latency_ms,fa)+(fa?" میلی‌ثانیه":" ms")}</strong><small>{check.http_status==null?(check.error_type||check.evidence):"HTTP "+check.http_status+" · "+check.evidence}</small><small>{time(check.checked_at,fa)}</small></article>)}</div>
+        <ul className="res-live-limitations">{(live?.limitations??[fa?"ارزیابی هنوز اجرا نشده است.":"Assessment has not run yet."]).map((item,i)=><li key={i}>{item}</li>)}</ul>
+      </section>
+
+      <section className="res-section res-admin-section">
+        <div className="res-section-head"><div><span className="res-index">ADMIN / AUDIT & EXERCISES</span><h2>{fa?"کنسول مدیریتی، تاریخچه رخداد و تمرین بحران":"Admin console, incident history & crisis exercises"}</h2><p>{fa?"جزئیات رخداد و ثبت تمرین‌ها فقط با توکن مدیریتی سمت سرور در دسترس است. توکن فقط در حافظه همین صفحه استفاده می‌شود.":"Incident history and exercise logging require a server-configured admin token. The token is used only in this page's memory."}</p></div></div>
+        <div className="res-admin-auth"><label htmlFor="res-admin-token">{fa?"توکن مدیریتی":"Admin bearer token"}</label><input id="res-admin-token" type="password" autoComplete="off" value={adminToken} onChange={e=>setAdminToken(e.target.value)} placeholder={fa?"توکن تعریف‌شده در RESILIENCE_ADMIN_TOKEN":"Value configured as RESILIENCE_ADMIN_TOKEN"}/><button className="btn" type="button" disabled={!adminToken} onClick={()=>void loadEvents()}>{fa?"بارگذاری تاریخچه":"Load event history"}</button></div>
+        {adminMessage&&<p className="res-admin-message" role="status">{adminMessage}</p>}
+        <div className="res-scenario-grid">
+          {[
+            ["database_outage",fa?"قطع دیتابیس":"Database outage"],
+            ["api_outage",fa?"اختلال API":"API disruption"],
+            ["feed_outage",fa?"قطع منبع داده":"Data-feed outage"],
+            ["backup_restore",fa?"تمرین بازیابی پشتیبان":"Backup recovery exercise"],
+            ["cloud_region",fa?"اختلال منطقه ابری":"Cloud-region disruption"]
+          ].map(([key,label])=><button type="button" className="res-scenario-button" key={key} disabled={!adminToken||simulationLoading!==null} onClick={()=>void runSimulation(key)}><b>{label}</b><span>{simulationLoading===key?(fa?"در حال ثبت…":"Recording…"):(fa?"اجرای تمرین رومیزی امن":"Run safe tabletop exercise")}</span></button>)}
+        </div>
+        {simResult&&<div className="res-simulation-result">{simResult}</div>}
+        <div className="res-events-head"><b>{fa?"آخرین رخدادها و تغییر وضعیت‌ها":"Recent incidents & state transitions"}</b><span>{events.length} {fa?"رویداد":"events"}</span></div>
+        {events.length===0?<p className="res-footnote">{fa?"برای مشاهده تاریخچه، توکن مدیریتی را وارد و بارگذاری کنید.":"Enter the admin token and load the event history to view records."}</p>:<div className="res-events-list">{events.map(event=><article className="res-event-row" key={event.id}><span>{event.event_type}</span><b>{event.summary}</b><strong>{event.status}</strong><small>{event.component} · {time(event.created_at,fa)}</small></article>)}</div>}
+        <p className="res-footnote">{fa?"تمرین‌ها فقط سناریو را ثبت می‌کنند؛ هیچ سرویس خاموش، دیتابیسی تغییر یا failover واقعی اجرا نمی‌شود.":"Exercises record tabletop scenarios only; they do not stop services, modify databases or trigger real failover."}</p>
+      </section>
+
 
       <section className="res-kpi-grid" aria-label={fa?"شاخص‌های عملیاتی":"Operational indicators"}>
         <article className="res-kpi"><span>{fa?"پایگاه داده":"Database"}</span><strong className={data?.database==="ready"?"good":data?"bad":"neutral"}>{loading?"…":data?.database==="ready"?(fa?"آماده":"Ready"):data?.database??"—"}</strong><small>{fa?"بررسی اتصال در زمان درخواست":"Connectivity at request time"}</small></article>
