@@ -124,6 +124,7 @@ export default function Header() {
     ] },
     { id: "resilience", label: locale === "fa" ? "تاب‌آوری" : "Resilience", items: [
       { href: "resilience", label: locale === "fa" ? "مرکز تاب‌آوری و پدافند غیرعامل" : "Resilience & passive defense center" },
+      { href: "preparedness", label: locale === "fa" ? "چارچوب آمادگی سلامت" : "Preparedness capability framework" },
       { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
     ] },
     { id: "about", label: locale === "fa" ? "درباره اطلس" : "About", items: [
