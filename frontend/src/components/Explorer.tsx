@@ -189,6 +189,9 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
               rows={m.data} breaks={m.breaks} ramp={ramp} selected={iso} onSelect={setIso}
               format={(v) => num(v)} unitLabel={unitLabel} noDataLabel={t("no_value")}
               ariaLabel={`${ind.name}, ${m.year}`}
+              loadingLabel={locale === "fa" ? "در حال بارگذاری نقشه…" : "Loading map geometry…"}
+              unavailableLabel={locale === "fa" ? "داده‌های هندسی نقشه در دسترس نیست." : "Map geometry is unavailable."}
+              retryLabel={locale === "fa" ? "تلاش دوباره" : "Retry map"}
             />
             <p className="small muted source-line">
               {t("source")}: {ind.source.url ? <a href={ind.source.url} target="_blank" rel="noreferrer">{ind.source.name}</a> : ind.source.name}
