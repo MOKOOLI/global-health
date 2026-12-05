@@ -27,9 +27,9 @@ def _dispatch(db: Session, feed: dict) -> dict:
     if k == "who-gho":
         from etl.who_gho import load_who
         return load_who(db, feed.get("only"))
-    if k == "who-don":
-        from etl.alerts import load_alerts
-        return load_alerts(db)
+    if k in ("who-don", "cdc-han"):
+        from etl.alerts import load_alerts, load_cdc_han
+        return load_alerts(db) if k == "who-don" else load_cdc_han(db)
     if k == "owid-mpox":
         return S.load_owid_mpox(db, feed.get("source") or S.OWID_MPOX_URL)
     if k == "who-covid":
@@ -66,10 +66,10 @@ def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEED
                 last_err = f"{type(e).__name__}: {e}"
                 time.sleep(2 * (attempt + 1) if attempt < retries else 0)
         else:
+            failure_jobs = {"who-don": "who_don", "cdc-han": "cdc_han"}
             try:
-                # Keep success and failure under one job key so a newer failure cannot be hidden.
-                failure_job = "who_don" if feed.get("kind") == "who-don" else f"live:{name}"
-                with Run(db, failure_job):  # records the failure for /api/health/sources
+                # Match the loader's success key so a newer failure cannot be hidden by an older success.
+                with Run(db, failure_jobs.get(feed.get("kind"), f"live:{name}")):
                     raise RuntimeError(last_err)
             except RuntimeError:
                 pass
