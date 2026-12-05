@@ -1,6 +1,7 @@
 [
   {"name": "who-gho", "kind": "who-gho", "enabled": true},
   {"name": "who-don", "kind": "who-don", "enabled": true},
+  {"name": "cdc-han", "kind": "cdc-han", "enabled": true},
   {"name": "owid-mpox", "kind": "owid-mpox", "enabled": true},
   {"name": "who-covid", "kind": "who-covid", "enabled": true},
   {"name": "cdc-fluview", "kind": "delphi-fluview", "enabled": true},
