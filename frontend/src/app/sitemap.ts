@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 const BASE = "https://global-health-nu.vercel.app";
 const routes = [
-  "", "explore", "surveillance", "compare", "regional-heatmap", "viz", "learn", "student-hub",
+  "", "explore", "surveillance", "alerts", "compare", "regional-heatmap", "viz", "learn", "student-hub",
   "tools", "about", "resources", "trust", "ask", "contribute", "api-guide", "methodology",
   "coverage", "data-dictionary", "provenance", "research-report", "research-workspace", "data-quality", "research-studio",
   "data-gap-observatory", "research-export-builder", "evidence-tracker", "research-intelligence",
@@ -67,7 +67,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const staticPages = routes.flatMap((route) =>
-    localized(route ? `/${route}` : "", route === "" ? 1 : ["explore", "surveillance", "compare", "tools", "coverage"].includes(route) ? 0.85 : 0.7)
+    localized(route ? `/${route}` : "", route === "" ? 1 : ["explore", "surveillance", "alerts", "compare", "tools", "coverage"].includes(route) ? 0.85 : 0.7)
   );
   const diseasePages = diseases.flatMap((slug) => localized(`/disease/${slug}`, 0.65));
   const countryPages = countries.flatMap((code) => localized(`/country/${code}`, 0.6));
