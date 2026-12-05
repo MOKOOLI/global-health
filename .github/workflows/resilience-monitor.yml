@@ -1,0 +1,39 @@
+name: Resilience external monitor
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: resilience-external-monitor
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Probe public website
+        run: |
+          curl --fail --silent --show-error --location --max-time 20 \
+            --output /dev/null \
+            --write-out "website_http_status=%{http_code} total_seconds=%{time_total}\n" \
+            https://global-health-nu.vercel.app/
+
+      - name: Probe API and record live state transitions
+        run: |
+          curl --fail --silent --show-error --max-time 20 \
+            https://global-health-api.onrender.com/api/resilience/live \
+            --output resilience-live.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("resilience-live.json").read_text())
+          print(json.dumps(data, indent=2))
+          if data.get("assessment") != "healthy":
+              raise SystemExit("One or more resilience probes are degraded or unknown")
+          PY
