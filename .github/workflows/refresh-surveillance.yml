@@ -1,0 +1,53 @@
+name: Refresh surveillance and reference datasets
+# Lower-frequency public datasets are refreshed weekly; official alerts have their own 30-minute workflow.
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/refresh-surveillance.yml"
+      - "backend/etl/live.py"
+      - "backend/etl/live_feeds.json"
+      - "backend/etl/surveillance.py"
+      - "backend/etl/who_gho.py"
+
+concurrency:
+  group: refresh-surveillance-datasets
+  cancel-in-progress: false
+
+jobs:
+  refresh-surveillance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate database configuration
+        run: |
+          if [ -z "${DATABASE_URL:-}" ]; then
+            echo "::error::The dedicated Global Health DATABASE_URL repository secret is required."
+            exit 1
+          fi
+          case "$DATABASE_URL" in
+            postgres://*|postgresql://*|postgresql+psycopg://*) ;;
+            *) echo "::error::DATABASE_URL must be a PostgreSQL connection URL."; exit 1 ;;
+          esac
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: pip install -r requirements.txt
+      - name: Refresh weekly surveillance and reference feeds
+        run: |
+          python -m etl.run live \
+            --only who-gho \
+            --only owid-mpox \
+            --only who-covid \
+            --only cdc-fluview
