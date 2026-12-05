@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
@@ -20,14 +20,39 @@ type CountryItem = { iso3: string; iso_numeric: string | null; name: string; reg
 export default function AlertMapPage() {
   const { locale, num } = useLocale();
   const fa = locale === "fa";
-  const alerts = useApi<AlertItem[]>("/alerts", { limit: 100 });
   const countries = useApi<CountryItem[]>("/countries", { lang: locale });
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [alertsLoading, setAlertsLoading] = useState(true);
+  const [alertsError, setAlertsError] = useState<string | null>(null);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await fetch("/api/alerts?limit=100", { cache: "no-store" });
+        if (!response.ok) throw new Error(`Alert API returned ${response.status}`);
+        const data = await response.json() as AlertItem[];
+        if (!active) return;
+        setAlerts(data);
+        setAlertsError(null);
+        setCheckedAt(new Date().toISOString());
+      } catch (error) {
+        if (active) setAlertsError(error instanceof Error ? error.message : "Alert feed unavailable");
+      } finally {
+        if (active) setAlertsLoading(false);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   const geo = useMemo(() => {
     const countryByCode = new Map((countries.data ?? []).map((c) => [c.iso3, c]));
     const counts = new Map<string, number>();
-    for (const alert of alerts.data ?? []) {
+    for (const alert of alerts) {
       if (alert.country_iso3 && countryByCode.has(alert.country_iso3)) {
         counts.set(alert.country_iso3, (counts.get(alert.country_iso3) ?? 0) + 1);
       }
@@ -49,20 +74,20 @@ export default function AlertMapPage() {
   }, [alerts.data, countries.data]);
 
   const locatedAlerts = useMemo(
-    () => (alerts.data ?? []).filter((a) => !!a.country_iso3),
+    () => (alerts).filter((a) => !!a.country_iso3),
     [alerts.data],
   );
   const unlocatedAlerts = useMemo(
-    () => (alerts.data ?? []).filter((a) => !a.country_iso3),
+    () => (alerts).filter((a) => !a.country_iso3),
     [alerts.data],
   );
   const selectedCountry = countries.data?.find((c) => c.iso3 === selected);
   const selectedItems = useMemo(
-    () => (alerts.data ?? []).filter((a) => a.country_iso3 === selected),
+    () => (alerts).filter((a) => a.country_iso3 === selected),
     [alerts.data, selected],
   );
   const max = Math.max(1, ...geo.map((r) => r.value));
-  const breaks = [0, 1, 2, 3, 4, Math.max(5, max + 1)];
+  const breaks = [0, 1.5, 2.5, 3.5, 4.5, Math.max(5, max + 1)];
   const fmtDate = (value: string | null) => value
     ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(value))
     : (fa ? "تاریخ نامشخص" : "Date unavailable");
@@ -87,10 +112,10 @@ export default function AlertMapPage() {
         <article className="card"><p className="muted small">{fa ? "بدون مکان مشخص" : "No country assigned"}</p><strong style={{ fontSize: "2rem" }}>{num(unlocatedAlerts.length, 0)}</strong><span className="muted small">{fa ? "در فهرست جداگانه نگهداری می‌شوند" : "kept in a separate list"}</span></article>
       </section>
 
-      {(alerts.loading || countries.loading) && <p className="muted" role="status">{fa ? "در حال دریافت هشدارها و کاتالوگ کشورها…" : "Loading alerts and country catalogue…"}</p>}
-      {(alerts.error || countries.error) && <p className="error" role="alert">{fa ? "دریافت داده نقشه ناموفق بود: " : "Could not load map data: "}{alerts.error ?? countries.error}</p>}
+      {(alertsLoading || countries.loading) && <p className="muted" role="status">{fa ? "در حال دریافت هشدارها و کاتالوگ کشورها…" : "Loading alerts and country catalogue…"}</p>}
+      {(alertsError || countries.error) && <p className="error" role="alert">{fa ? "دریافت داده نقشه ناموفق بود: " : "Could not load map data: "}{alertsError ?? countries.error}</p>}
 
-      {alerts.data && countries.data && (
+      {!alertsLoading && !alertsError && countries.data && (
         <section className="card" style={{ padding: 16 }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "start" }}>
             <div>
@@ -99,7 +124,7 @@ export default function AlertMapPage() {
                 ? "رنگ تیره‌تر یعنی تعداد بیشتری اطلاعیه رسمی دارای کد کشور در داده فعلی؛ این نقشه شدت بیماری یا سطح خطر را نمایش نمی‌دهد."
                 : "Darker shading means more official notices with a country code in the current feed; it does not represent disease incidence or risk level."}</p>
             </div>
-            <span className="muted small">{fa ? "منابع: WHO DON و CDC HAN" : "Sources: WHO DON & CDC HAN"}</span>
+            <span className="muted small">{fa ? "منابع: WHO DON و CDC HAN" : "Sources: WHO DON & CDC HAN"}{checkedAt ? ` · ${new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(checkedAt))}` : ""}</span>
           </div>
           {geo.length ? (
             <WorldMap
