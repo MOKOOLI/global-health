@@ -122,6 +122,10 @@ export default function Header() {
       { href: "provenance", label: locale === "fa" ? "شناسنامه و منشأ داده" : "Data provenance" },
       { href: "data-gap-observatory", label: locale === "fa" ? "رصد شکاف داده" : "Data gap observatory" },
     ] },
+    { id: "resilience", label: locale === "fa" ? "تاب‌آوری" : "Resilience", items: [
+      { href: "resilience", label: locale === "fa" ? "مرکز تاب‌آوری و پدافند غیرعامل" : "Resilience & passive defense center" },
+      { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
+    ] },
     { id: "about", label: locale === "fa" ? "درباره اطلس" : "About", items: [
       { href: "about", label: t("nav_about") },
       { href: "contribute", label: locale === "fa" ? "مشارکت و گزارش خطا" : "Contribute & report" },

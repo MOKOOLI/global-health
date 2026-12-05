@@ -24,8 +24,11 @@ let topoCache: Promise<Geo[]> | null = null;
 
 export function loadGeo(): Promise<Geo[]> {
   if (!topoCache) {
-    topoCache = fetch("/countries-110m.json")
-      .then((r) => r.json())
+    const request = fetch("/countries-110m.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`World map data request failed: ${r.status}`);
+        return r.json();
+      })
       .then((topo) => {
         const fc = feature(topo, topo.objects.countries) as unknown as {
           features: { id?: string | number; properties: { name: string } }[];
@@ -40,6 +43,12 @@ export function loadGeo(): Promise<Geo[]> {
             d: path(f as never) ?? "",
           }));
       });
+    // Do not permanently cache a transient network/HTTP failure. A later mount
+    // or explicit retry must be able to request the topology again.
+    topoCache = request.catch((error) => {
+      topoCache = null;
+      throw error;
+    });
   }
   return topoCache;
 }
@@ -54,17 +63,28 @@ interface Props {
   unitLabel: string;
   noDataLabel: string;
   ariaLabel: string;
+  loadingLabel: string;
+  unavailableLabel: string;
+  retryLabel: string;
 }
 
 export default function WorldMap({
   rows, breaks, ramp, selected, onSelect, format, unitLabel, noDataLabel, ariaLabel,
+  loadingLabel, unavailableLabel, retryLabel,
 }: Props) {
   const [geo, setGeo] = useState<Geo[]>([]);
+  const [geoError, setGeoError] = useState(false);
+  const [geoAttempt, setGeoAttempt] = useState(0);
   const [hover, setHover] = useState<{ name: string; value: number | null; x: number; y: number } | null>(null);
 
   useEffect(() => {
-    loadGeo().then(setGeo).catch(() => setGeo([]));
-  }, []);
+    let active = true;
+    setGeoError(false);
+    loadGeo()
+      .then((items) => { if (active) setGeo(items); })
+      .catch(() => { if (active) { setGeo([]); setGeoError(true); } });
+    return () => { active = false; };
+  }, [geoAttempt]);
 
   const byNumeric = useMemo(() => {
     const m = new Map<string, MapRow>();
@@ -79,7 +99,15 @@ export default function WorldMap({
 
   return (
     <div className="map-wrap">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} className="map-svg">
+      {geoError ? (
+        <div className="map-state" role="alert">
+          <span>{unavailableLabel}</span>
+          <button type="button" className="ops-inline-button" onClick={() => setGeoAttempt((n) => n + 1)}>{retryLabel}</button>
+        </div>
+      ) : geo.length === 0 ? (
+        <p className="map-state muted" role="status">{loadingLabel}</p>
+      ) : (
+      <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={ariaLabel} className="map-svg">
         {geo.map((g) => {
           const row = byNumeric.get(g.id);
           const isSel = !!row && row.iso3 === selected;
@@ -89,7 +117,19 @@ export default function WorldMap({
               d={g.d}
               fill={row ? color(row.value) : NO_DATA}
               className={`country${row ? " has-data" : ""}${isSel ? " is-selected" : ""}`}
+              role={row ? "button" : undefined}
+              tabIndex={row ? 0 : -1}
+              aria-label={row ? `${row.name}: ${format(row.value)} ${unitLabel}` : g.name}
+              aria-pressed={row ? isSel : undefined}
               onClick={() => row && onSelect(row.iso3)}
+              onKeyDown={(e) => {
+                if (row && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  onSelect(row.iso3);
+                }
+              }}
+              onFocus={() => setHover({ name: row?.name ?? g.name, value: row ? row.value : null, x: 16, y: 16 })}
+              onBlur={() => setHover(null)}
               onMouseMove={(e) => {
                 const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect();
                 setHover({ name: row?.name ?? g.name, value: row ? row.value : null, x: e.clientX - box.left, y: e.clientY - box.top });
@@ -99,6 +139,7 @@ export default function WorldMap({
           );
         })}
       </svg>
+      )}
       {hover && (
         <div className="map-tip" style={{ insetInlineStart: hover.x + 12, top: hover.y + 12 }}>
           <strong>{hover.name}</strong>
