@@ -7,6 +7,7 @@ import AskBox from "./AskBox";
 import SignalStrip from "./SignalStrip";
 import AtlasCommandCenter from "./AtlasCommandCenter";
 import ReplayPlayer from "./ReplayPlayer";
+import GlobeHero from "./GlobeHero";
 import { useLocale } from "@/lib/i18n";
 
 const C = {
@@ -95,15 +96,22 @@ export default function Landing() {
               </p>
             )}
           </div>
-          <div className="hero-player">
-            <h2 className="hero-replay-title">{t.replayTitle}</h2>
-            <ReplayPlayer slug="covid-19" locale={L} autoplay dark caption={t.replayTitle} />
-            <p className="small hero-note">{t.replayNote}</p>
+          <div className="hero-player hero-globe-wrap">
+            <GlobeHero />
           </div>
         </div>
       </section>
 
       <SignalStrip />
+
+      <section className="shell home-replay">
+        <div className="home-replay-copy">
+          <p className="eyebrow">{L === "fa" ? "ماشین زمان سلامت" : "HEALTH TIMELINE"}</p>
+          <h2>{t.replayTitle}</h2>
+          <p className="small hero-note">{t.replayNote}</p>
+        </div>
+        <ReplayPlayer slug="covid-19" locale={L} autoplay dark caption={t.replayTitle} />
+      </section>
       <AtlasCommandCenter />
 
       <section className="shell home-discovery" aria-label={L === "fa" ? "مسیرهای کاوش" : "Explore pathways"}>
