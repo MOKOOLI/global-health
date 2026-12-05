@@ -118,7 +118,7 @@ def source_health(db: Session = Depends(get_db)):
             last_ok=ok.finished_at.isoformat() if ok and ok.finished_at else None,
             last_ok_rows=ok.rows_written if ok else None,
             last_failure=bad.finished_at.isoformat() if bad and bad.finished_at else None,
-            last_failure_message=(bad.message or "")[:300] if bad and (not ok or bad.id > ok.id) else None,
+            last_failure_message=("Upstream ETL failure; internal details withheld.") if bad and (not ok or bad.id > ok.id) else None,
             age_hours=round((datetime.utcnow() - ok.finished_at).total_seconds() / 3600, 1) if ok and ok.finished_at else None,
         ))
     return dict(jobs=sorted(out, key=lambda r: r["job"]), time=datetime.utcnow().isoformat())
