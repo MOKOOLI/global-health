@@ -7,7 +7,7 @@ import { useLocale } from "@/lib/i18n";
 
 type Country = { iso3: string; iso_numeric: string | null; name: string };
 type Alert = { country_iso3: string | null };
-type GlobeCountry = { id: string; name: string; path: string };
+type GlobeCountry = { id: string; name: string; geometry: unknown };
 
 const W = 600;
 const H = 520;
@@ -38,7 +38,7 @@ export default function GlobeHero() {
         };
         setCountries(collection.features
           .filter((f) => String(f.id) !== "010")
-          .map((f) => ({ id: String(f.id ?? "").padStart(3, "0"), name: f.properties.name, path: "" })));
+          .map((f) => ({ id: String(f.id ?? "").padStart(3, "0"), name: f.properties.name, geometry: f })));
       })
       .catch(() => { if (active) setDataState("unavailable"); });
     Promise.all([
@@ -87,12 +87,6 @@ export default function GlobeHero() {
     return () => { window.cancelAnimationFrame(frame); window.clearInterval(colors); };
   }, []);
 
-  const rendered = useMemo(() => {
-    const projection = geoOrthographic().translate([W / 2, H / 2]).scale(224).rotate([-rotation, -12, 0]).clipAngle(90);
-    const path = geoPath(projection);
-    return countries.map((country) => ({ ...country, path: "" }));
-  }, [countries, rotation]);
-
   const pathFor = useMemo(() => {
     const projection = geoOrthographic().translate([W / 2, H / 2]).scale(224).rotate([-rotation, -12, 0]).clipAngle(90);
     return geoPath(projection);
@@ -132,7 +126,7 @@ export default function GlobeHero() {
           {countries.map((country) => {
             const topoId = country.id;
             // Re-project the original feature from the cached topology via the feature geometry below.
-            return <path key={topoId} data-country={topoId} d={country.path} fill={fillFor(topoId)} />;
+            return <path key={topoId} data-country={topoId} d={pathFor(country.geometry as never) ?? ""} fill={fillFor(topoId)} />;
           })}
           <path d={pathFor(geoGraticule10() as never) ?? ""} fill="none" stroke="#75d8d6" strokeOpacity=".15" strokeWidth=".7" />
         </g>
