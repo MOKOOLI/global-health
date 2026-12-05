@@ -75,3 +75,6 @@ def test_live_isolates_failures_and_reports_health(client, tmp_path, monkeypatch
     limiter.hits.clear()
     jobs = {j["job"]: j for j in client.get("/api/health/sources").json()["jobs"]}
     assert jobs["live:bad"]["last_status"] == "failed" and jobs["live:bad"]["last_failure_message"]
+    assert jobs["live:bad"]["freshness_state"] == "failed"
+    assert jobs["live:bad"]["feed_class"] == "surveillance"
+    assert jobs["live:bad"]["expected_interval_hours"] == 240
