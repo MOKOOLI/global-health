@@ -42,7 +42,6 @@ export default function AtlasCommandCenter() {
   }, []);
 
   const signals = (data?.weekly ?? []).filter((row) => REVIEW_LEVELS.has(row.pattern.level));
-  const successfulFeeds = (data?.sources ?? []).filter((row) => row.last_status === "ok").length;
   const failedFeeds = liveJobs.filter((row) => row.last_status === "failed").length;
   const latestSuccessful = liveJobs.filter((row) => row.last_ok && row.age_hours !== null).sort((a, b) => (a.age_hours ?? Infinity) - (b.age_hours ?? Infinity))[0];
   const checkedLabel = checkedAt ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(checkedAt)) : null;
