@@ -24,8 +24,11 @@ let topoCache: Promise<Geo[]> | null = null;
 
 export function loadGeo(): Promise<Geo[]> {
   if (!topoCache) {
-    topoCache = fetch("/countries-110m.json")
-      .then((r) => r.json())
+    const request = fetch("/countries-110m.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`World map data request failed: ${r.status}`);
+        return r.json();
+      })
       .then((topo) => {
         const fc = feature(topo, topo.objects.countries) as unknown as {
           features: { id?: string | number; properties: { name: string } }[];
@@ -40,6 +43,12 @@ export function loadGeo(): Promise<Geo[]> {
             d: path(f as never) ?? "",
           }));
       });
+    // Do not permanently cache a transient network/HTTP failure. A later mount
+    // or explicit retry must be able to request the topology again.
+    topoCache = request.catch((error) => {
+      topoCache = null;
+      throw error;
+    });
   }
   return topoCache;
 }
@@ -54,6 +63,9 @@ interface Props {
   unitLabel: string;
   noDataLabel: string;
   ariaLabel: string;
+  loadingLabel: string;
+  unavailableLabel: string;
+  retryLabel: string;
 }
 
 export default function WorldMap({
@@ -79,6 +91,14 @@ export default function WorldMap({
 
   return (
     <div className="map-wrap">
+      {geoError ? (
+        <div className="map-state" role="alert">
+          <span>{unavailableLabel}</span>
+          <button type="button" className="ops-inline-button" onClick={() => setGeoAttempt((n) => n + 1)}>{retryLabel}</button>
+        </div>
+      ) : geo.length === 0 ? (
+        <p className="map-state muted" role="status">{loadingLabel}</p>
+      ) : (
       <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={ariaLabel} className="map-svg">
         {geo.map((g) => {
           const row = byNumeric.get(g.id);
@@ -111,6 +131,7 @@ export default function WorldMap({
           );
         })}
       </svg>
+      )}
       {hover && (
         <div className="map-tip" style={{ insetInlineStart: hover.x + 12, top: hover.y + 12 }}>
           <strong>{hover.name}</strong>
