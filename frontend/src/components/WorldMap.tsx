@@ -70,13 +70,21 @@ interface Props {
 
 export default function WorldMap({
   rows, breaks, ramp, selected, onSelect, format, unitLabel, noDataLabel, ariaLabel,
+  loadingLabel, unavailableLabel, retryLabel,
 }: Props) {
   const [geo, setGeo] = useState<Geo[]>([]);
+  const [geoError, setGeoError] = useState(false);
+  const [geoAttempt, setGeoAttempt] = useState(0);
   const [hover, setHover] = useState<{ name: string; value: number | null; x: number; y: number } | null>(null);
 
   useEffect(() => {
-    loadGeo().then(setGeo).catch(() => setGeo([]));
-  }, []);
+    let active = true;
+    setGeoError(false);
+    loadGeo()
+      .then((items) => { if (active) setGeo(items); })
+      .catch(() => { if (active) { setGeo([]); setGeoError(true); } });
+    return () => { active = false; };
+  }, [geoAttempt]);
 
   const byNumeric = useMemo(() => {
     const m = new Map<string, MapRow>();
