@@ -67,7 +67,9 @@ def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEED
                 time.sleep(2 * (attempt + 1) if attempt < retries else 0)
         else:
             try:
-                with Run(db, f"live:{name}"):  # records the failure for /api/health/sources
+                # Keep success and failure under one job key so a newer failure cannot be hidden.
+                failure_job = "who_don" if feed.get("kind") == "who-don" else f"live:{name}"
+                with Run(db, failure_job):  # records the failure for /api/health/sources
                     raise RuntimeError(last_err)
             except RuntimeError:
                 pass

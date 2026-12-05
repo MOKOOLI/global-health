@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useApi } from "@/lib/api";
+import { useEffect, useState } from "react";
 import { useLocale } from "@/lib/i18n";
 import type { PulseResp } from "@/lib/pulse";
 
@@ -10,14 +11,40 @@ const REVIEW_LEVELS = new Set([
   "novel_spread", "pandemic_pattern",
 ]);
 
+type FeedJob = { job: string; last_status: string; last_ok: string | null; last_ok_rows: number | null; age_hours: number | null; last_failure: string | null };
+
 export default function AtlasCommandCenter() {
   const { locale, num } = useLocale();
   const fa = locale === "fa";
   const { data, loading, error } = useApi<PulseResp>("/pulse", { lang: locale });
+  const [liveJobs, setLiveJobs] = useState<FeedJob[]>([]);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [liveError, setLiveError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = await fetch("/api/health/sources", { cache: "no-store" });
+        if (!response.ok) throw new Error("Source health unavailable");
+        const payload = await response.json() as { jobs?: FeedJob[] };
+        if (!active) return;
+        setLiveJobs(payload.jobs ?? []);
+        setCheckedAt(new Date().toISOString());
+        setLiveError(false);
+      } catch {
+        if (active) setLiveError(true);
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   const signals = (data?.weekly ?? []).filter((row) => REVIEW_LEVELS.has(row.pattern.level));
-  const successfulFeeds = (data?.sources ?? []).filter((row) => row.last_status === "ok").length;
-  const failedFeeds = (data?.sources ?? []).filter((row) => row.last_status === "failed").length;
+  const failedFeeds = liveJobs.filter((row) => row.last_status === "failed").length;
+  const latestSuccessful = liveJobs.filter((row) => row.last_ok && row.age_hours !== null).sort((a, b) => (a.age_hours ?? Infinity) - (b.age_hours ?? Infinity))[0];
+  const checkedLabel = checkedAt ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(new Date(checkedAt)) : null;
   const date = data?.generated_at
     ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.generated_at + "Z"))
     : null;
@@ -106,11 +133,13 @@ export default function AtlasCommandCenter() {
         <div className="atlas-freshness-copy">
           <strong>{fa ? "شفافیت و تازگی داده" : "Data provenance & freshness"}</strong>
           <span>{date ? (fa ? `نمای داده در ${date} ساخته شده است.` : `View generated at ${date}.`) : (fa ? "زمان تولید پس از دریافت داده نمایش داده می‌شود." : "Generation time appears when data are available.")}</span>
+          <span>{latestSuccessful ? (fa ? "آخرین دریافت موفق: " + latestSuccessful.job + " · " + latestSuccessful.age_hours + " ساعت قبل" : "Latest successful ingest: " + latestSuccessful.job + " · " + latestSuccessful.age_hours + "h ago") : (fa ? "هنوز دریافت موفقی ثبت نشده است." : "No successful ingest recorded yet.")}</span>
         </div>
         <div className="atlas-feed-health">
-          <span className="feed-ok">{num(successfulFeeds, 0)} {fa ? "منبع موفق" : "successful feeds"}</span>
-          {failedFeeds > 0 && <span className="feed-failed">{num(failedFeeds, 0)} {fa ? "منبع ناموفق" : "failed feeds"}</span>}
-          <span>{num(data?.sources.length ?? 0, 0)} {fa ? "فرایند منبع" : "source jobs"}</span>
+          <span className="feed-ok">{num(liveJobs.filter((row) => row.last_status === "ok").length, 0)} {fa ? "فرایند موفق" : "successful jobs"}</span>
+          {failedFeeds > 0 && <span className="feed-failed">{num(failedFeeds, 0)} {fa ? "فرایند ناموفق" : "failed jobs"}</span>}
+          <span>{num(liveJobs.length, 0)} {fa ? "فرایند منبع" : "source jobs"}</span>
+          <span>{liveError ? (fa ? "وضعیت زنده در دسترس نیست" : "Live check unavailable") : checkedLabel ? (fa ? "بررسی زنده: " + checkedLabel : "Live check: " + checkedLabel) : (fa ? "در حال اتصال…" : "Connecting…")}</span>
         </div>
         <Link href={`/${locale}/ops`}>{fa ? "جزئیات منابع، تاریخچه و محدودیت‌ها" : "Sources, history & limitations"} ↗</Link>
       </div>
