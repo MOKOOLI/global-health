@@ -104,24 +104,50 @@ def cite(kind: str, key: str, lang: str = "en", db: Session = Depends(get_db)):
                 notice="Cite the original data provider as well. This text is generated; check it against your journal's style.")
 
 
+def _feed_freshness_policy(job: str) -> tuple[str, int | None]:
+    """Expected ingestion cadence, not the age of the underlying observations."""
+    if job in {"who_don", "cdc_han"}:
+        return "official_alert", 2
+    if job == "who_gho":
+        return "reference_indicators", 24 * 10
+    if job.startswith("surv_") or job.startswith("live:"):
+        return "surveillance", 24 * 10
+    return "unclassified", None
+
+
 @router.get("/health/sources")
 def source_health(db: Session = Depends(get_db)):
-    """Freshness per ETL job: last success, last failure, rows. Lets users (and monitors) see stale feeds."""
+    """Expose per-job ingestion freshness without implying that old observations are current."""
     jobs = db.execute(select(EtlRun.job, func.max(EtlRun.started_at)).group_by(EtlRun.job)).all()
+    now = datetime.utcnow()
     out = []
     for job, _ in jobs:
         ok = db.scalar(select(EtlRun).where(EtlRun.job == job, EtlRun.status == "ok").order_by(EtlRun.id.desc()))
         bad = db.scalar(select(EtlRun).where(EtlRun.job == job, EtlRun.status == "failed").order_by(EtlRun.id.desc()))
         last = db.scalar(select(EtlRun).where(EtlRun.job == job).order_by(EtlRun.id.desc()))
+        age_hours = round((now - ok.finished_at).total_seconds() / 3600, 1) if ok and ok.finished_at else None
+        feed_class, expected_hours = _feed_freshness_policy(job)
+        if not ok:
+            state = "failed" if last and last.status == "failed" else "never_succeeded"
+        elif last and last.status == "failed" and last.id > ok.id:
+            state = "failed"
+        elif expected_hours is None:
+            state = "unclassified"
+        elif age_hours is not None and age_hours > expected_hours:
+            state = "stale"
+        else:
+            state = "fresh"
         out.append(dict(
-            job=job, last_status=last.status,
+            job=job, feed_class=feed_class, freshness_state=state,
+            expected_interval_hours=expected_hours, last_status=last.status if last else "unknown",
+            last_attempt=last.started_at.isoformat() if last and last.started_at else None,
             last_ok=ok.finished_at.isoformat() if ok and ok.finished_at else None,
             last_ok_rows=ok.rows_written if ok else None,
             last_failure=bad.finished_at.isoformat() if bad and bad.finished_at else None,
             last_failure_message=("Upstream ETL failure; internal details withheld.") if bad and (not ok or bad.id > ok.id) else None,
-            age_hours=round((datetime.utcnow() - ok.finished_at).total_seconds() / 3600, 1) if ok and ok.finished_at else None,
+            age_hours=age_hours,
         ))
-    return dict(jobs=sorted(out, key=lambda r: r["job"]), time=datetime.utcnow().isoformat())
+    return dict(jobs=sorted(out, key=lambda r: r["job"]), time=now.isoformat())
 
 
 @router.get("/health/ready")

@@ -11,6 +11,9 @@ type Job = {
   last_failure: string | null;
   last_failure_message: string | null;
   age_hours: number | null;
+  freshness_state?: string;
+  expected_interval_hours?: number | null;
+  feed_class?: string;
 };
 type Signal = {
   disease: string;
@@ -41,7 +44,13 @@ const labels = {
     counts: ["Countries", "Diseases", "Indicators", "Observations", "Sources", "WHO notices"],
     feeds: "Data source freshness",
     source: "Feed",
-    status: "Last status",
+    status: "Last attempt",
+    freshness: "Ingestion freshness",
+    cadence: "Expected interval (h)",
+    fresh: "Fresh",
+    stale: "Stale",
+    never: "Never succeeded",
+    unclassified: "Unclassified",
     lastSuccess: "Last successful run",
     age: "Age (hours)",
     rows: "Rows",
@@ -73,7 +82,13 @@ const labels = {
     counts: ["کشورها", "بیماری‌ها", "شاخص‌ها", "مشاهدات", "منابع", "اطلاعیه‌های WHO"],
     feeds: "تازگی و وضعیت منابع داده",
     source: "فرایند دریافت",
-    status: "آخرین وضعیت",
+    status: "آخرین تلاش",
+    freshness: "تازگی دریافت",
+    cadence: "فاصله مورد انتظار (ساعت)",
+    fresh: "به‌روز",
+    stale: "قدیمی",
+    never: "بدون اجرای موفق",
+    unclassified: "طبقه‌بندی‌نشده",
     lastSuccess: "آخرین اجرای موفق",
     age: "فاصله (ساعت)",
     rows: "تعداد ردیف",
@@ -125,6 +140,7 @@ export default function OperationsPage() {
   const date = (value: string | null) => value ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(value)) : "—";
   const number = (value: number | null | undefined) => value == null ? "—" : new Intl.NumberFormat(fa ? "fa-IR" : "en").format(value);
   const status = (value: string) => value === "ok" ? t.ok : value === "failed" ? t.failed : value === "disabled" ? t.disabled : value;
+  const freshness = (value?: string) => value === "fresh" ? t.fresh : value === "stale" ? t.stale : value === "failed" ? t.failed : value === "never_succeeded" ? t.never : t.unclassified;
 
   return (
     <main className="page shell atlas-ops" aria-labelledby="ops-title">
@@ -156,11 +172,12 @@ export default function OperationsPage() {
           <div className="ops-section-heading"><h2 id="ops-feeds">{t.feeds}</h2><span>{t.generated}: {date(data.generated_at)}</span></div>
           <div className="ops-table-wrap">
             <table className="ops-table">
-              <thead><tr><th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.lastSuccess}</th><th scope="col">{t.age}</th><th scope="col">{t.rows}</th></tr></thead>
+              <thead><tr><th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.freshness}</th><th scope="col">{t.lastSuccess}</th><th scope="col">{t.age}</th><th scope="col">{t.cadence}</th><th scope="col">{t.rows}</th></tr></thead>
               <tbody>{data.source_jobs.map((job) => <tr key={job.job}>
                 <th scope="row">{job.job}</th>
                 <td><span className={`ops-pill ${job.last_status === "ok" ? "ops-pill-good" : job.last_status === "failed" ? "ops-pill-bad" : ""}`}>{status(job.last_status)}</span>{job.last_failure_message && <small className="ops-error">{job.last_failure_message}</small>}</td>
-                <td>{date(job.last_ok)}</td><td>{job.age_hours == null ? "—" : number(job.age_hours)}</td><td>{number(job.last_ok_rows)}</td>
+                <td><span className={`ops-pill ${job.freshness_state === "fresh" ? "ops-pill-good" : job.freshness_state === "stale" || job.freshness_state === "failed" ? "ops-pill-bad" : ""}`}>{freshness(job.freshness_state)}</span></td>
+                <td>{date(job.last_ok)}</td><td>{job.age_hours == null ? "—" : number(job.age_hours)}</td><td>{number(job.expected_interval_hours)}</td><td>{number(job.last_ok_rows)}</td>
               </tr>)}</tbody>
             </table>
           </div>
