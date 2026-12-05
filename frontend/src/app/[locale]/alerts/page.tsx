@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useLocale } from "@/lib/i18n";
 
 type AlertItem = { title: string; url: string; source: string; published_at: string | null; country_iso3: string | null; summary: string | null };
@@ -68,6 +69,9 @@ export default function AlertsPage() {
           <h1 id="alerts-title">{fa ? "مرکز هشدارهای سلامت جهانی" : "Global Health Alert Center"}</h1>
           <p>{fa ? "اطلاعیه‌های رسمی سلامت عمومی از منابع اولیه؛ همراه با تاریخ انتشار، پیوند منبع و وضعیت آخرین دریافت." : "Official public-health notices from primary sources, with publication dates, source links and last-ingestion status."}</p>
           <div className="alerts-hero-meta"><span>WHO · CDC</span><span>{fa ? "به‌روزرسانی خودکار هر ۶۰ ثانیه" : "Automatic status refresh every 60 seconds"}</span></div>
+          <Link href={`/${locale}/alert-map`} className="button secondary" style={{ display: "inline-flex", marginTop: 16 }}>
+            {fa ? "مشاهده نقشه جهانی هشدارها" : "Explore global alert map"} ↗
+          </Link>
         </div>
         <div className="alerts-hero-orbit" aria-hidden="true"><span>+</span><i /><b /></div>
       </section>
