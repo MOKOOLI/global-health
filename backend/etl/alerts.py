@@ -72,7 +72,7 @@ def load_cdc_han(db: Session, limit: int = 60) -> dict:
     response = httpx.get(
         CDC_HAN_API,
         params={
-            "q": "Health Alert Network",
+            "sourceUrlContains": "cdc.gov/han/",
             "max": limit,
             "sort": "-datePublished",
             "fields": "id,name,description,datePublished,sourceUrl,targetUrl,persistentUrl,mediaType",
