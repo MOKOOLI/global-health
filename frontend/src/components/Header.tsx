@@ -89,6 +89,7 @@ export default function Header() {
       { href: "explore", label: locale === "fa" ? "نقشه و بیماری‌ها" : "Disease map" },
       { href: "ask", label: locale === "fa" ? "پرسش هوشمند" : "Ask a question" },
       { href: "surveillance", label: locale === "fa" ? "پایش و هشدار زودهنگام" : "Surveillance & early warning" },
+      { href: "alerts", label: locale === "fa" ? "مرکز هشدارهای رسمی" : "Official alert center" },
       { href: "viz", label: locale === "fa" ? "نمودارهای تعاملی" : "Interactive charts" },
       { href: "compare", label: t("nav_compare") },
       { href: "regional-heatmap", label: locale === "fa" ? "نقشه حرارتی منطقه‌ای" : "Regional heatmap" },
