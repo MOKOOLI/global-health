@@ -16,6 +16,7 @@ from .routes_pulse import router as pulse_router
 from .routes_surv import router as surveillance_router
 from .routes_research import router as research_router
 from .routes_ops import router as ops_router
+from .routes_resilience import router as resilience_router
 
 
 @asynccontextmanager
@@ -71,6 +72,19 @@ async def rate_limit(request: Request, call_next):
     resp.headers["X-RateLimit-Remaining"] = str(remaining)
     return resp
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Apply baseline security headers to API and error responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+
 app.include_router(router)
 app.include_router(surveillance_router)
 app.include_router(extra_router)
@@ -80,6 +94,7 @@ app.include_router(viz_router)
 app.include_router(pulse_router)
 app.include_router(research_router)
 app.include_router(ops_router)
+app.include_router(resilience_router)
 
 
 @app.get("/api/ask")

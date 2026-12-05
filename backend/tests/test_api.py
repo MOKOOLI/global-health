@@ -111,3 +111,12 @@ def test_research_export_pdf_is_a_valid_pdf_with_filtered_observations(client):
     assert response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF-")
     assert "global-health-research-report.pdf" in response.headers["content-disposition"]
+
+
+
+def test_resilience_admin_endpoints_require_configured_token(client, monkeypatch):
+    monkeypatch.delenv("RESILIENCE_ADMIN_TOKEN", raising=False)
+    history = client.get("/api/resilience/events")
+    assert history.status_code == 503
+    simulation = client.post("/api/resilience/simulate", json={"scenario": "database_outage"})
+    assert simulation.status_code == 503
