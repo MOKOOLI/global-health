@@ -1,5 +1,5 @@
 name: Refresh official health alerts
-# WHO Disease Outbreak News is refreshed separately from slower statistical datasets.
+# WHO Disease Outbreak News and CDC HAN are independent official alert channels.
 on:
   schedule:
     - cron: "*/30 * * * *"
@@ -36,5 +36,5 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
       - run: pip install -r requirements.txt
-      - name: Refresh WHO Disease Outbreak News feed
-        run: python -m etl.run live --only who-don
+      - name: Refresh WHO and CDC official alert feeds
+        run: python -m etl.run live --only who-don --only cdc-han
