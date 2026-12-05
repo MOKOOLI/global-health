@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from xml.etree import ElementTree
 
 import httpx
 from sqlalchemy import select
@@ -14,7 +13,7 @@ from etl.common import Run, http_get_json
 
 DON_API = "https://www.who.int/api/news/diseaseoutbreaknews"
 DON_BASE = "https://www.who.int/emergencies/disease-outbreak-news/item"
-CDC_HAN_RSS = "https://tools.cdc.gov/api/v2/resources/media/413690.rss"
+CDC_HAN_API = "https://tools.cdc.gov/api/v2/resources/media"
 
 
 def _parse_dt(s: str | None) -> datetime | None:
@@ -28,11 +27,6 @@ def _parse_dt(s: str | None) -> datetime | None:
             return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
         except (TypeError, ValueError, OverflowError):
             return None
-
-
-def _xml_text(node: ElementTree.Element, name: str) -> str:
-    value = next((child.text or "" for child in node if child.tag.rsplit("}", 1)[-1] == name), "")
-    return value.strip()
 
 
 def load_alerts(db: Session, top: int = 60) -> dict:
@@ -74,35 +68,48 @@ def load_alerts(db: Session, top: int = 60) -> dict:
 
 
 def load_cdc_han(db: Session, limit: int = 60) -> dict:
-    """Import CDC's official Health Alert Network RSS notices, preserving source links."""
+    """Import official CDC HAN records via CDC's documented Content Services API."""
     response = httpx.get(
-        CDC_HAN_RSS,
+        CDC_HAN_API,
+        params={
+            "q": "Health Alert Network",
+            "max": limit,
+            "sort": "-datePublished",
+            "fields": "id,name,description,datePublished,sourceUrl,targetUrl,persistentUrl,mediaType",
+        },
         timeout=30.0,
         follow_redirects=True,
-        headers={"User-Agent": "global-health-atlas/0.1 (open humanitarian project)", "Accept": "application/rss+xml, application/xml, text/xml"},
+        headers={"User-Agent": "global-health-atlas/0.1", "Accept": "application/json"},
     )
     response.raise_for_status()
-    root = ElementTree.fromstring(response.content)
-    items = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "item"][:limit]
+    payload = response.json()
+    if payload.get("meta", {}).get("status") != 200:
+        raise RuntimeError("CDC Content Services API returned an unsuccessful status")
+    results = payload.get("results") or []
     known = set(db.scalars(select(OutbreakAlert.url)))
     added = 0
+    seen = 0
     with Run(db, "cdc_han") as run:
-        for item in items:
-            title = _xml_text(item, "title")
-            url = _xml_text(item, "link")
-            if not title or not url or url in known:
+        for item in results:
+            title = (item.get("name") or "").strip()
+            url = (item.get("targetUrl") or item.get("sourceUrl") or item.get("persistentUrl") or "").strip()
+            # Do not ingest generic CDC content: only official HAN archive records qualify.
+            if not title or not url or "/han/" not in url.lower():
                 continue
-            summary = _xml_text(item, "description")
+            seen += 1
+            if url in known:
+                continue
+            summary = (item.get("description") or "").strip()
             db.add(
                 OutbreakAlert(
                     title=title[:400],
                     url=url[:500],
                     source="CDC HAN",
-                    published_at=_parse_dt(_xml_text(item, "pubDate")),
+                    published_at=_parse_dt(item.get("datePublished")),
                     summary=summary[:1500] or None,
                 )
             )
             known.add(url)
             added += 1
         run.rows = added
-    return {"added": added, "items_seen": len(items)}
+    return {"added": added, "items_seen": len(results), "han_records_seen": seen}
