@@ -71,20 +71,20 @@ export default function AlertMapPage() {
       });
     }
     return rows.sort((a, b) => b.value - a.value);
-  }, [alerts.data, countries.data]);
+  }, [alerts, countries.data]);
 
   const locatedAlerts = useMemo(
     () => (alerts).filter((a) => !!a.country_iso3),
-    [alerts.data],
+    [alerts],
   );
   const unlocatedAlerts = useMemo(
     () => (alerts).filter((a) => !a.country_iso3),
-    [alerts.data],
+    [alerts],
   );
   const selectedCountry = countries.data?.find((c) => c.iso3 === selected);
   const selectedItems = useMemo(
     () => (alerts).filter((a) => a.country_iso3 === selected),
-    [alerts.data, selected],
+    [alerts, selected],
   );
   const max = Math.max(1, ...geo.map((r) => r.value));
   const breaks = [0, 1.5, 2.5, 3.5, 4.5, Math.max(5, max + 1)];
@@ -107,7 +107,7 @@ export default function AlertMapPage() {
       </div>
 
       <section className="grid-cards" style={{ marginBlock: 20 }}>
-        <article className="card"><p className="muted small">{fa ? "کل اطلاعیه‌ها" : "Total notices"}</p><strong style={{ fontSize: "2rem" }}>{num(alerts.data?.length ?? 0, 0)}</strong><span className="muted small">WHO DON · CDC HAN</span></article>
+        <article className="card"><p className="muted small">{fa ? "کل اطلاعیه‌ها" : "Total notices"}</p><strong style={{ fontSize: "2rem" }}>{num(alerts?.length ?? 0, 0)}</strong><span className="muted small">WHO DON · CDC HAN</span></article>
         <article className="card"><p className="muted small">{fa ? "دارای کد کشور" : "Country-linked notices"}</p><strong style={{ fontSize: "2rem" }}>{num(locatedAlerts.length, 0)}</strong><span className="muted small">{num(geo.length, 0)} {fa ? "کشور روی نقشه" : "countries on map"}</span></article>
         <article className="card"><p className="muted small">{fa ? "بدون مکان مشخص" : "No country assigned"}</p><strong style={{ fontSize: "2rem" }}>{num(unlocatedAlerts.length, 0)}</strong><span className="muted small">{fa ? "در فهرست جداگانه نگهداری می‌شوند" : "kept in a separate list"}</span></article>
       </section>
