@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import apikeys  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app, limiter  # noqa: E402
+from app.routes_extra import _surveillance_source_code  # noqa: E402
 from etl import live  # noqa: E402
 from etl import surveillance as S  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
@@ -78,3 +79,12 @@ def test_live_isolates_failures_and_reports_health(client, tmp_path, monkeypatch
     assert jobs["live:bad"]["freshness_state"] == "failed"
     assert jobs["live:bad"]["feed_class"] == "surveillance"
     assert jobs["live:bad"]["expected_interval_hours"] == 240
+
+
+
+def test_surveillance_job_source_mapping():
+    assert _surveillance_source_code("surv_jhu_covid") == "JHU_CSSE"
+    assert _surveillance_source_code("surv_owid_mpox") == "OWID_MPOX"
+    assert _surveillance_source_code("surv_who_covid") == "WHO_COVID"
+    assert _surveillance_source_code("surv_delphi_fluview") == "CDC_FLUVIEW"
+    assert _surveillance_source_code("surv_unknown") is None
