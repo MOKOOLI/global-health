@@ -998,3 +998,30 @@ html[data-theme="dark"] .res-hero { border-color:#2c5c6c; }html[data-theme="dark
 html[data-theme="dark"] .alerts-source-card,html[data-theme="dark"] .alerts-item { background:var(--paper); }
 @media(max-width:700px) { .alerts-hero { grid-template-columns:1fr; padding:25px 22px; }.alerts-hero-orbit { width:125px; height:125px; margin-block-start:15px; }.alerts-hero-orbit i { left:58px; top:13px; }.alerts-toolbar { align-items:stretch; flex-direction:column; }.alerts-search input { width:100%; }.alerts-source-grid { grid-template-columns:1fr; }.alerts-item { grid-template-columns:43px minmax(0,1fr); gap:10px; padding:14px; }.alerts-item-rail span { width:38px; height:38px; }.alerts-list-head { align-items:flex-start; flex-direction:column; } }
 @media(prefers-reduced-motion:reduce) { .alerts-item { transition:none; } }
+
+
+/* Animated 10-second global health globe */
+.hero-globe-wrap { min-width: 0; display: flex; align-items: center; justify-content: center; }
+.globe-hero { position: relative; width: 100%; max-width: 590px; aspect-ratio: 1.12 / 1; overflow: hidden; isolation: isolate; border-radius: 28px; background: radial-gradient(ellipse at 50% 48%, rgba(14,69,83,.34), rgba(4,13,27,.08) 65%, transparent 78%); }
+.globe-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.globe-svg [data-country] { stroke: rgba(5,19,35,.78); stroke-width: .65; vector-effect: non-scaling-stroke; transition: fill 2.4s ease-in-out; }
+.globe-orbit { position: absolute; z-index: -1; left: 50%; top: 50%; width: 86%; height: 30%; border: 1px solid rgba(63,218,207,.2); border-radius: 50%; transform: translate(-50%,-50%) rotate(-24deg); box-shadow: 0 0 24px rgba(25,197,190,.08); }
+.globe-orbit-two { width: 96%; height: 40%; transform: translate(-50%,-50%) rotate(34deg); border-color: rgba(76,153,218,.14); }
+.globe-label { position: absolute; z-index: 2; left: 7%; right: 7%; display: flex; gap: 9px; align-items: center; color: #b6d9df; font-size: 10px; letter-spacing: .13em; text-shadow: 0 2px 12px #03101d; }
+.globe-label-top { top: 7%; }
+.globe-label-bottom { bottom: 5%; flex-direction: column; align-items: flex-start; gap: 4px; letter-spacing: .02em; }
+.globe-label-bottom strong { color: #d8f5f1; font-size: 10px; letter-spacing: .12em; }
+.globe-label-bottom span { color: #8daebd; font-size: 10px; }
+.globe-live-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: #48e0bd; box-shadow: 0 0 12px #48e0bd; animation: globe-pulse 1.8s ease-in-out infinite; }
+.globe-scan { position: absolute; inset: 12% 9%; pointer-events: none; border-radius: 50%; background: linear-gradient(180deg, transparent 48%, rgba(78,224,213,.07) 50%, transparent 52%); background-size: 100% 28px; mask-image: radial-gradient(ellipse, #000 45%, transparent 72%); opacity: .45; }
+.home-replay { display: grid; grid-template-columns: minmax(220px,.7fr) minmax(0,1.3fr); gap: 26px; align-items: center; margin-top: 34px; margin-bottom: 42px; padding: 26px; border: 1px solid var(--line); border-radius: 22px; background: linear-gradient(135deg, rgba(13,35,53,.78), rgba(5,17,30,.72)); }
+.home-replay-copy h2 { margin: 6px 0 10px; }
+@keyframes globe-pulse { 0%,100% { opacity: .65; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.2); } }
+@media (max-width: 760px) {
+  .globe-hero { max-width: 470px; margin-inline: auto; aspect-ratio: 1.06 / 1; }
+  .home-replay { grid-template-columns: 1fr; padding: 16px; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .globe-live-dot { animation: none; }
+  .globe-svg [data-country] { transition: none; }
+}
