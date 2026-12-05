@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AskBox from "./AskBox";
 import SignalStrip from "./SignalStrip";
+import AtlasCommandCenter from "./AtlasCommandCenter";
 import ReplayPlayer from "./ReplayPlayer";
 import { useLocale } from "@/lib/i18n";
 
@@ -103,6 +104,7 @@ export default function Landing() {
       </section>
 
       <SignalStrip />
+      <AtlasCommandCenter />
 
       <section className="shell home-discovery" aria-label={L === "fa" ? "مسیرهای کاوش" : "Explore pathways"}>
         <div className="discovery-heading">
