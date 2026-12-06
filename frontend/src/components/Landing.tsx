@@ -7,6 +7,7 @@ import AskBox from "./AskBox";
 import SignalStrip from "./SignalStrip";
 import AtlasCommandCenter from "./AtlasCommandCenter";
 import ReplayPlayer from "./ReplayPlayer";
+import FlatWorldPulse from "./FlatWorldPulse";
 import { useLocale } from "@/lib/i18n";
 
 const C = {
@@ -95,15 +96,21 @@ export default function Landing() {
               </p>
             )}
           </div>
-          <div className="hero-player">
-            <h2 className="hero-replay-title">{t.replayTitle}</h2>
-            <ReplayPlayer slug="covid-19" locale={L} autoplay dark caption={t.replayTitle} />
-            <p className="small hero-note">{t.replayNote}</p>
+          <div className="hero-map-panel">
+            <FlatWorldPulse />
           </div>
         </div>
       </section>
 
       <SignalStrip />
+      <section className="shell home-replay">
+        <div className="home-replay-heading">
+          <p className="eyebrow">{L === "fa" ? "بازپخش داده‌های تاریخی" : "HISTORICAL DATA REPLAY"}</p>
+          <h2>{t.replayTitle}</h2>
+          <p className="small">{t.replayNote}</p>
+        </div>
+        <ReplayPlayer slug="covid-19" locale={L} autoplay dark caption={t.replayTitle} />
+      </section>
       <AtlasCommandCenter />
 
       <section className="shell home-discovery" aria-label={L === "fa" ? "مسیرهای کاوش" : "Explore pathways"}>
