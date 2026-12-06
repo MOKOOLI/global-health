@@ -14,7 +14,7 @@ from . import dataset
 from . import surveillance as SV
 from .config import settings
 from .db import get_db
-from .models import Country, Disease, EtlRun, Indicator, Observation, Source
+from .models import Country, Disease, EtlRun, Indicator, Observation, Source, SurveillanceSeries, SurveillanceWeekly
 
 router = APIRouter(prefix="/api")
 
@@ -104,6 +104,16 @@ def cite(kind: str, key: str, lang: str = "en", db: Session = Depends(get_db)):
                 notice="Cite the original data provider as well. This text is generated; check it against your journal's style.")
 
 
+def _surveillance_source_code(job: str) -> str | None:
+    return {
+        "surv_jhu_covid": "JHU_CSSE",
+        "surv_owid_mpox": "OWID_MPOX",
+        "surv_who_covid": "WHO_COVID",
+        "surv_delphi_fluview": "CDC_FLUVIEW",
+        "surv_cdc_nndss": "CDC_NNDSS",
+    }.get(job)
+
+
 def _feed_freshness_policy(job: str) -> tuple[str, int | None]:
     """Expected ingestion cadence, not the age of the underlying observations."""
     if job in {"who_don", "cdc_han"}:
@@ -127,6 +137,15 @@ def source_health(db: Session = Depends(get_db)):
         last = db.scalar(select(EtlRun).where(EtlRun.job == job).order_by(EtlRun.id.desc()))
         age_hours = round((now - ok.finished_at).total_seconds() / 3600, 1) if ok and ok.finished_at else None
         feed_class, expected_hours = _feed_freshness_policy(job)
+        source_code = _surveillance_source_code(job)
+        latest_observation = None
+        if source_code:
+            latest_observation = db.scalar(
+                select(func.max(SurveillanceWeekly.week_start))
+                .join(SurveillanceSeries, SurveillanceWeekly.series_id == SurveillanceSeries.id)
+                .join(Source, SurveillanceSeries.source_id == Source.id)
+                .where(Source.code == source_code)
+            )
         if not ok:
             state = "failed" if last and last.status == "failed" else "never_succeeded"
         elif last and last.status == "failed" and last.id > ok.id:
@@ -139,6 +158,7 @@ def source_health(db: Session = Depends(get_db)):
             state = "fresh"
         out.append(dict(
             job=job, feed_class=feed_class, freshness_state=state,
+            latest_observation_date=latest_observation.isoformat() if latest_observation else None,
             expected_interval_hours=expected_hours, last_status=last.status if last else "unknown",
             last_attempt=last.started_at.isoformat() if last and last.started_at else None,
             last_ok=ok.finished_at.isoformat() if ok and ok.finished_at else None,
