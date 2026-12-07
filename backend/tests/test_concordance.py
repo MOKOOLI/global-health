@@ -45,12 +45,26 @@ def test_concordance_candidates_require_matching_strata_and_exclude_synthetic(cl
         ]
         db.add_all(indicators)
         db.flush()
+        # A provider may publish multiple indicators with matching strata.
+        # The API must retain both rather than silently selecting one row.
+        second_a = Indicator(
+            code="concordance-indicator-a2", source_id=sources[0].id,
+            disease_id=disease.id, measure="incidence", unit="per_100k",
+            name_en="Concordance indicator A2", age_standardized=False,
+        )
+        db.add(second_a)
+        db.flush()
         for indicator, value in zip(indicators, (12.0, 15.0, 999.0)):
             db.add(Observation(
                 country_iso3=country.iso3, indicator_id=indicator.id,
                 year=2099, sex="ALL", age_group="ALL", value=value,
                 data_quality="estimated",
             ))
+        db.add(Observation(
+            country_iso3=country.iso3, indicator_id=second_a.id,
+            year=2099, sex="ALL", age_group="ALL", value=13.0,
+            data_quality="estimated",
+        ))
         db.commit()
 
     response = client.get("/api/concordance/candidates", params={"country": "DEU"})
@@ -64,6 +78,10 @@ def test_concordance_candidates_require_matching_strata_and_exclude_synthetic(cl
     assert match["source_count"] == 2
     assert {item["source_code"] for item in match["sources"]} == {
         "concordance-a", "concordance-b"
+    }
+    assert len(match["sources"]) == 3
+    assert {item["indicator_code"] for item in match["sources"]} >= {
+        "concordance-indicator-0", "concordance-indicator-1", "concordance-indicator-a2"
     }
     assert match["requires_curator_confirmation"] is True
     assert "do not prove identical" in body["interpretation"]
