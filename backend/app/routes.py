@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+from time import monotonic
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -34,6 +35,8 @@ from .queries import (
 
 router = APIRouter(prefix="/api")
 
+_PROCESS_STARTED = monotonic()
+
 MEASURE_PREF = {"incidence": 0, "prevalence": 1, "mortality": 2, "deaths": 3, "cases": 4,
                 "daly": 5, "coverage": 6}
 UNIT_PREF = {"per_100k": 0, "per_1000": 1, "per_100k_births": 1, "per_1000_births": 1, "percent": 2, "count": 3}
@@ -59,6 +62,47 @@ def _ind_or_404(db: Session, code: str) -> Indicator:
 
 
 # --------------------------------------------------------------------------------------- meta
+@router.get("/status")
+def service_status(db: Session = Depends(get_db)):
+    """Public, non-sensitive service status; checks database reachability and catalogue availability."""
+    now = datetime.utcnow()
+    checks = {
+        "api": {"status": "operational"},
+        "database": {"status": "unknown"},
+        "data_catalogue": {"status": "unknown"},
+    }
+    counts = {"countries": None, "diseases": None, "indicators": None, "observations": None}
+    try:
+        db.execute(select(1))
+        checks["database"]["status"] = "operational"
+        counts = {
+            "countries": db.scalar(select(func.count()).select_from(Country)),
+            "diseases": db.scalar(select(func.count()).select_from(Disease)),
+            "indicators": db.scalar(select(func.count()).select_from(Indicator)),
+            "observations": db.scalar(select(func.count()).select_from(Observation)),
+        }
+        checks["data_catalogue"]["status"] = (
+            "operational" if (counts["countries"] or 0) > 0 and (counts["diseases"] or 0) > 0
+            else "no_data"
+        )
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        checks["database"]["status"] = "unavailable"
+        checks["data_catalogue"]["status"] = "unavailable"
+
+    degraded = any(item["status"] not in ("operational",) for item in checks.values())
+    return {
+        "service": "Global Health Atlas API",
+        "status": "degraded" if degraded else "operational",
+        "version": "0.1.0",
+        "checked_at": now.isoformat() + "Z",
+        "uptime_seconds": max(0, int(monotonic() - _PROCESS_STARTED)),
+        "checks": checks,
+        "data": counts,
+        "scope_note": "This endpoint checks this API process and its database connection. It does not probe upstream data providers or certify scientific data quality.",
+    }
+
+
 @router.get("/health")
 def health(db: Session = Depends(get_db)):
     n = db.scalar(select(func.count()).select_from(Observation))
