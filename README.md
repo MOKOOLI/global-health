@@ -203,7 +203,7 @@ Subsequent successful weekly ETL loads append snapshots automatically. The histo
 
 ## Developer API
 
-See [`docs/developer-api.md`](docs/developer-api.md) for API-key setup, rate limits, endpoint examples, Python client methods and data-use safeguards. Interactive reference is served at `/docs`.
+See [`docs/developer-api.md`](docs/developer-api.md) for API-key setup, rate limits, endpoint examples, research-access applications and data-use safeguards. Lightweight clients: [Python](clients/python/ghatlas.py) and [JavaScript](clients/javascript/README.md). Interactive reference is served at `/docs`.
 
 ## Safety design
 
