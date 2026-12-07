@@ -73,3 +73,27 @@ def test_database_url_driver_normalised():
     assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
     assert Settings(database_url="postgresql://u:p@h/db?sslmode=require").database_url.startswith("postgresql+psycopg://")
     assert Settings(database_url="sqlite:///x.db").database_url == "sqlite:///x.db"
+
+
+def test_private_usage_dashboard_is_scoped_to_api_key(client):
+    with SessionLocal() as db:
+        key_a = apikeys.create_key(db, "a@example.org", "free")
+        key_b = apikeys.create_key(db, "b@example.org", "academic")
+
+    assert client.get("/api/developer/usage").status_code == 401
+    assert client.get("/api/licenses", headers={"X-API-Key": key_a}).status_code == 200
+    assert client.get("/api/licenses", headers={"X-API-Key": key_a}).status_code == 200
+
+    usage_a = client.get("/api/developer/usage", headers={"X-API-Key": key_a})
+    assert usage_a.status_code == 200
+    body_a = usage_a.json()
+    assert body_a["key"]["tier"] == "free"
+    assert body_a["rate_limit"]["requests_per_minute"] == apikeys.TIERS["free"]
+    assert body_a["totals"]["requests"] == 2
+    assert body_a["totals"]["successful"] == 2
+
+    usage_b = client.get("/api/developer/usage", headers={"X-API-Key": key_b})
+    assert usage_b.status_code == 200
+    body_b = usage_b.json()
+    assert body_b["key"]["tier"] == "academic"
+    assert body_b["totals"]["requests"] == 0
