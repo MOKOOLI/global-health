@@ -284,3 +284,25 @@ class ResilienceEvent(Base):
     summary: Mapped[str] = mapped_column(String(500))
     details_json: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ApiPerformanceDaily(Base):
+    """Privacy-preserving daily API latency aggregates; stores route templates, never URLs or payloads."""
+    __tablename__ = "api_performance_daily"
+    __table_args__ = (
+        UniqueConstraint("route", "method", "usage_date", name="uq_api_performance_route_day"),
+        Index("ix_api_performance_date", "usage_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    route: Mapped[str] = mapped_column(String(180))
+    method: Mapped[str] = mapped_column(String(8))
+    usage_date: Mapped[date] = mapped_column(Date)
+    request_count: Mapped[int] = mapped_column(Integer, default=0)
+    server_error_count: Mapped[int] = mapped_column(Integer, default=0)
+    total_latency_ms: Mapped[float] = mapped_column(Float, default=0)
+    max_latency_ms: Mapped[float] = mapped_column(Float, default=0)
+    le_100_ms: Mapped[int] = mapped_column(Integer, default=0)
+    le_300_ms: Mapped[int] = mapped_column(Integer, default=0)
+    le_1000_ms: Mapped[int] = mapped_column(Integer, default=0)
+    gt_1000_ms: Mapped[int] = mapped_column(Integer, default=0)
