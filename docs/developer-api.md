@@ -252,3 +252,10 @@ const report = await atlas.dataQuality({ limit: 50000 });
 console.log(report.summary.issues_by_type);
 ```
 
+
+
+## Cross-source alignment candidates
+
+`GET /api/concordance/candidates` returns candidate records that share a disease identifier, measure, exact unit, age-standardization flag, country, year, sex and age group across at least two non-synthetic sources. Optional filters: `country=DEU`; scan limit: `limit=10000` (100–20,000).
+
+This is a discovery aid, **not a validated concordance score**. Matching metadata does not establish identical case definitions, denominators, population coverage, estimation methods or uncertainty methods. The endpoint therefore labels every group `requires_curator_confirmation=true`, does not calculate percentage differences or rank source quality, and excludes synthetic sources. Review each source's official definition and methodology before creating an approved crosswalk or comparing values. Results are capped at 200 candidate groups and report scan truncation.
