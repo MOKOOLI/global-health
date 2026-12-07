@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
 
@@ -54,6 +54,7 @@ export default function StatusDashboard() {
   const [performance, setPerformance] = useState<PerformanceResponse | null>(null);
   const [freshness, setFreshness] = useState<FreshnessResponse | null>(null);
   const [quality, setQuality] = useState<QualityResponse | null>(null);
+  const lastQualityCheck = useRef(0);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -65,8 +66,12 @@ export default function StatusDashboard() {
       catch { setPerformance(null); }
       try { setFreshness(await api<FreshnessResponse>("/data-freshness")); }
       catch { setFreshness(null); }
-      try { setQuality(await api<QualityResponse>("/data-quality")); }
-      catch { setQuality(null); }
+      if (Date.now() - lastQualityCheck.current >= 10 * 60 * 1000) {
+        try {
+          setQuality(await api<QualityResponse>("/data-quality", { limit: 10000 }));
+          lastQualityCheck.current = Date.now();
+        } catch { /* Keep the last successful quality snapshot; retry on the next refresh. */ }
+      }
       setCheckedAt(new Date());
     } catch (e) {
       setError(e instanceof Error ? e.message : (fa ? "دریافت وضعیت سرویس ناموفق بود." : "Could not retrieve service status."));
