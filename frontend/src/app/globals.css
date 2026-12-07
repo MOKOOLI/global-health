@@ -1052,3 +1052,9 @@ html[data-theme="dark"] .state-ok { color:#8ce0b5; background:#163b2b; }
 html[data-theme="dark"] .state-notice { color:#ffd27a; background:#493814; }
 html[data-theme="dark"] .state-warning { color:#ffaaa3; background:#4a201e; }
 @media(max-width:600px) { .source-monitoring { padding:13px; } }
+
+.source-history { margin-block:20px; padding:16px; border:1px solid var(--line); border-radius:12px; background:var(--paper); }
+.source-history-list { display:grid; gap:9px; margin-block:12px; }
+.source-history-row { display:grid; gap:7px; padding:12px; border:1px solid var(--line); border-radius:8px; }
+.source-history-metrics { display:grid; gap:4px; font-size:.78rem; color:var(--muted); }
+.source-history-row .monitor-state { width:max-content; max-width:100%; white-space:normal; }
