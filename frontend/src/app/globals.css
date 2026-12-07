@@ -1194,3 +1194,12 @@ html[data-theme="dark"] .alert-count.has-alerts { background:#4a3215; color:#ffd
   .status-heading button { inline-size: 100%; }
   .status-data-card { padding: 12px; }
 }
+
+
+.status-performance-card { margin-block: 18px; }
+.status-slowest-list { display: grid; gap: 8px; margin-block: 18px; }
+.status-slowest-list h3 { font-size: 1rem; margin: 0 0 2px; }
+.status-slowest-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); background: rgba(15, 40, 54, .035); }
+.status-slowest-row code { overflow-wrap: anywhere; color: var(--ink); }
+.status-slowest-row span { flex: 0 0 auto; color: var(--muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 620px) { .status-slowest-row { align-items: flex-start; flex-direction: column; gap: 4px; } }
