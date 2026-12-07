@@ -56,6 +56,42 @@ The response includes the key prefix and tier, daily request/success/error count
 
 Daily counters are persisted by key hash and UTC date. They include authenticated requests admitted by the rate limiter; rejected 429 attempts and invalid-key requests are not included. The dashboard request itself is recorded immediately after its response, so it appears on the next refresh. The latest response's `X-RateLimit-Remaining` header is the authoritative remaining count for that request's rate-limit window; the dashboard does not estimate it from daily totals.
 
+
+## Research API access applications
+
+Researchers can submit an academic-access application from the Developer Portal. The public endpoint is:
+
+```http
+POST /api/developer/access-requests
+Content-Type: application/json
+```
+
+Required fields: `name`, `email`, `institution`, `research_area`, and a `purpose` statement of at least 30 characters. Optional `expected_volume` accepts `low`, `moderate`, `high`, or `unknown`. A hidden `website` honeypot is used for basic bot filtering. Duplicate active applications for the same normalized email are rejected.
+
+Applications are private operational records with `pending`, `approved`, or `rejected` status. They are **not** API credentials. Approval does not automatically create a key, change a tier, or grant rights beyond the applicable source licences.
+
+### Operator review
+
+Set a long, unique `API_ACCESS_ADMIN_KEY` secret in the backend environment. Without it, review endpoints remain disabled. Never put this value in frontend configuration or expose it in browser code.
+
+List pending applications:
+
+```bash
+curl -sS 'https://YOUR_HOST/api/developer/access-requests' \
+  -H 'X-API-Access-Admin-Key: YOUR_ADMIN_SECRET'
+```
+
+Filter by status with `?status=approved`, `?status=rejected`, or `?status=all`. Review a request:
+
+```bash
+curl -sS -X PATCH 'https://YOUR_HOST/api/developer/access-requests/REQUEST_ID' \
+  -H 'Content-Type: application/json' \
+  -H 'X-API-Access-Admin-Key: YOUR_ADMIN_SECRET' \
+  -d '{"status":"approved","admin_note":"Academic use reviewed; issue an academic key manually."}'
+```
+
+After approval, an operator may create a separate API key using the CLI instructions above and communicate it through an approved secure channel. Do not send keys in public comments or include them in application notes. The review endpoints expose applicant contact and research details, so restrict the admin secret to authorized operators and rotate it if exposed.
+
 ## Examples
 
 ```bash
