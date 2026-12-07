@@ -81,6 +81,12 @@ class Atlas:
         """Return source-level ingestion recency, excluding synthetic observations."""
         return self.json("/api/data-freshness")
 
+    def data_quality(self, limit: int = 50000) -> dict:
+        """Return non-destructive data quality screening results."""
+        if not 1000 <= limit <= 100000:
+            raise ValueError("limit must be between 1000 and 100000")
+        return self.json(f"/api/data-quality?limit={limit}")
+
     def developer_usage(self) -> dict:
         """Return the rolling usage summary for this API key (key required)."""
         if not self.key:
