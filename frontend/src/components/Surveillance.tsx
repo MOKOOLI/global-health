@@ -24,6 +24,7 @@ export default function Surveillance() {
   const sourceMonitoring = useApi<SourceMonitoringResp>(slug ? `/surveillance/${slug}/monitoring` : null);
   const sourceHistory = useApi<SourceHistoryResp>(slug ? `/surveillance/${slug}/sources/history` : null);
   const sourceReadiness = useApi<SourceReadinessResp>(slug ? `/surveillance/${slug}/sources/readiness` : null);
+  const sourceAlerts = useApi<SourceAlertsResp>(slug ? `/surveillance/${slug}/sources/alerts` : null);
 
   useEffect(() => {
     if (slug || !diseases.data?.length) return;
@@ -160,6 +161,39 @@ export default function Surveillance() {
       )}
 
 
+
+
+      {sourceAlerts.data && (
+        <section className="source-alerts" aria-labelledby="source-alerts-title">
+          <div className="source-monitoring-head">
+            <h2 id="source-alerts-title">{L === "fa" ? "هشدارهای هوشمند منابع" : "Source intelligence alerts"}</h2>
+            <span className={sourceAlerts.data.active_count ? "alert-count has-alerts" : "alert-count"}>
+              {num(sourceAlerts.data.active_count, 0)} {L === "fa" ? "هشدار فعال" : "active"}
+            </span>
+          </div>
+          <p className="small muted">{L === "fa"
+            ? "هشدارها از وضعیت فعلی و مقایسه ثبت‌های ETL ساخته می‌شوند؛ این‌ها هشدار شیوع یا اثبات خرابی منبع نیستند."
+            : sourceAlerts.data.note}</p>
+          {sourceAlerts.data.alerts.length ? (
+            <div className="source-alert-list">
+              {sourceAlerts.data.alerts.map((alert) => (
+                <article className={`source-alert alert-${alert.severity}`} key={alert.alert_id}>
+                  <div className="source-profile-head"><strong>{alert.source_name}</strong>
+                    <span className={`monitor-state state-${alert.severity}`}>{alert.severity}</span></div>
+                  <strong className="small">{L === "fa"
+                    ? ({ stale_source: "منبع قدیمی", delayed_source: "تأخیر در داده", low_completeness: "کامل‌بودن پایین", incomplete_provenance: "مستندات ناقص", country_coverage_change: "افت پوشش کشورها", completeness_change: "افت کامل‌بودن داده", source_metadata_changed: "تغییر فراداده منبع" } as Record<string, string>)[alert.code] ?? alert.code
+                    : alert.code.replaceAll("_", " ")}</strong>
+                  <p className="small">{L === "fa"
+                    ? ({ stale_source: "آخرین مشاهده بیش از ۱۲ هفته قدمت دارد.", delayed_source: "آخرین مشاهده بین ۵ تا ۱۲ هفته قدمت دارد.", low_completeness: "کمتر از ۸۰٪ نقاط هفتگی مورد انتظار مشاهده شده‌اند.", incomplete_provenance: "URL، مجوز یا استناد منبع ناقص است.", country_coverage_change: "پوشش کشورها نسبت به ثبت موفق قبلی کاهش یافته است.", completeness_change: "کامل‌بودن داده نسبت به ثبت موفق قبلی کاهش یافته است.", source_metadata_changed: "فراداده منبع نسبت به ثبت قبلی تغییر کرده است." } as Record<string, string>)[alert.code] ?? alert.message
+                    : alert.message}</p>
+                  <span className="small muted">{L === "fa" ? "زمان مشاهده: " : "Observed: "}{new Date(alert.observed_at).toLocaleString(L === "fa" ? "fa-IR" : "en-GB")}</span>
+                  <code className="alert-id">{alert.alert_id}</code>
+                </article>
+              ))}
+            </div>
+          ) : <p className="small muted">{L === "fa" ? "در حال حاضر هشدار عملیاتی فعالی ثبت نشده است." : "No active operational alerts."}</p>}
+        </section>
+      )}
 
       {sourceReadiness.data && (
         <section className="source-readiness" aria-labelledby="source-readiness-title">
