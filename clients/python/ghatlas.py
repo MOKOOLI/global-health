@@ -65,3 +65,31 @@ class Atlas:
                                      headers={"Content-Type": "application/json", **({"X-API-Key": self.key} if self.key else {})})
         with urllib.request.urlopen(req, timeout=self.timeout) as r:  # noqa: S310
             return json.loads(r.read())
+
+    def _post_json(self, path: str, payload: dict) -> dict:
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if self.key:
+            headers["X-API-Key"] = self.key
+        req = urllib.request.Request(
+            f"{self.base}{path}", method="POST",
+            data=json.dumps(payload).encode("utf-8"), headers=headers,
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as response:  # noqa: S310
+            return json.loads(response.read())
+
+    def developer_usage(self) -> dict:
+        """Return the rolling usage summary for this API key (key required)."""
+        if not self.key:
+            raise ValueError("developer_usage requires an API key")
+        return self.json("/api/developer/usage")
+
+    def apply_for_research_access(
+        self, *, name: str, email: str, institution: str,
+        research_area: str, purpose: str, expected_volume: str = "unknown",
+    ) -> dict:
+        """Submit a research access application; this does not issue an API key."""
+        return self._post_json("/api/developer/access-requests", {
+            "name": name, "email": email, "institution": institution,
+            "research_area": research_area, "purpose": purpose,
+            "expected_volume": expected_volume,
+        })
