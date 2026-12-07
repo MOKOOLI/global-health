@@ -113,3 +113,16 @@ export interface SourceMonitoringResp {
   rules: { stale_after_weeks: number; delayed_after_weeks: number; minimum_completeness: number };
   excluded_synthetic_sources: number; sources: SourceMonitoringRow[];
 }
+
+export interface SourceHistorySnapshot {
+  captured_at: string; countries: number; observed_points: number; expected_points: number;
+  completeness: number | null; latest_observation: string | null;
+}
+export interface SourceHistoryChange { code: string; delta?: number; severity: "notice" | "warning" }
+export interface SourceHistoryRow {
+  code: string; name: string; snapshots: SourceHistorySnapshot[];
+  changes: SourceHistoryChange[]; has_baseline: boolean;
+}
+export interface SourceHistoryResp {
+  disease: string; scope: "persisted_snapshots"; note: string; sources: SourceHistoryRow[];
+}
