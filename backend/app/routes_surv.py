@@ -1,15 +1,19 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import select
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import llm
 from . import surveillance as SV
 from .db import get_db
-from .models import Country, Disease
+from .models import Country, Disease, SourceAlertAudit
+from .config import settings
 
 router = APIRouter(prefix="/api/surveillance")
 
@@ -202,11 +206,83 @@ def source_alerts(slug: str, db: Session = Depends(get_db)):
                 latest["captured_at"])
 
     alerts.sort(key=lambda item: (item["severity"] != "warning", item["observed_at"]))
+    if alerts:
+        audit_rows = db.scalars(
+            select(SourceAlertAudit).where(
+                SourceAlertAudit.alert_id.in_([item["alert_id"] for item in alerts])
+            ).order_by(SourceAlertAudit.created_at.desc())
+        ).all()
+        latest_by_alert = {}
+        history_by_alert = {}
+        for event in audit_rows:
+            history_by_alert.setdefault(event.alert_id, []).append(dict(
+                action=event.action, actor=event.actor, note=event.note,
+                created_at=event.created_at.isoformat(),
+            ))
+            latest_by_alert.setdefault(event.alert_id, event)
+        for item in alerts:
+            latest = latest_by_alert.get(item["alert_id"])
+            item["status"] = latest.action + "d" if latest and latest.action in ("acknowledge", "resolve") else "active"
+            if latest and latest.action == "reopen":
+                item["status"] = "active"
+            item["last_action"] = history_by_alert.get(item["alert_id"], [None])[0]
+            item["history"] = history_by_alert.get(item["alert_id"], [])
+    else:
+        audit_rows = []
     return dict(disease=slug, scope="read_only_operational_alerts",
         note=("Alerts are deterministic, read-only signals derived from the current source snapshot and persisted ETL comparisons. "
               "They are not outbreak alerts, scientific validity assessments, or proof of source failure. "
               "Acknowledgement and notification delivery are not implemented."),
         active_count=len(alerts), alerts=alerts)
+
+
+
+
+class SourceAlertTransition(BaseModel):
+    action: str = Field(pattern="^(acknowledge|resolve|reopen)$")
+    actor: str = Field(default="admin", min_length=1, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/{slug}/sources/alerts/{alert_id}/lifecycle")
+def transition_source_alert(
+    slug: str, alert_id: str, payload: SourceAlertTransition,
+    db: Session = Depends(get_db),
+    admin_key: str | None = Header(default=None, alias="X-Source-Alert-Admin-Key"),
+):
+    """Append an authenticated, auditable alert lifecycle transition."""
+    configured_key = settings.source_alert_admin_key
+    if not configured_key:
+        raise HTTPException(503, "Source alert lifecycle is disabled until SOURCE_ALERT_ADMIN_KEY is configured.")
+    if not admin_key or not hmac.compare_digest(admin_key, configured_key):
+        raise HTTPException(403, "Invalid source alert administrator key.")
+
+    current = source_alerts(slug, db)
+    match = next((item for item in current["alerts"] if item["alert_id"] == alert_id), None)
+    if match is None:
+        raise HTTPException(404, "Alert is not present in the current operational snapshot.")
+
+    previous = db.scalar(
+        select(SourceAlertAudit).where(SourceAlertAudit.alert_id == alert_id)
+        .order_by(SourceAlertAudit.created_at.desc(), SourceAlertAudit.id.desc())
+    )
+    if payload.action == "acknowledge" and previous and previous.action == "resolve":
+        raise HTTPException(409, "Resolved alerts must be reopened before acknowledgement.")
+    if payload.action == "resolve" and previous and previous.action == "resolve":
+        raise HTTPException(409, "Alert is already resolved.")
+    if payload.action == "reopen" and (previous is None or previous.action != "resolve"):
+        raise HTTPException(409, "Only a resolved alert can be reopened.")
+
+    event = SourceAlertAudit(
+        alert_id=alert_id, disease_slug=slug, source_code=match["source_code"],
+        alert_code=match["code"], action=payload.action, actor=payload.actor.strip(),
+        note=payload.note.strip() if payload.note else None,
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return dict(alert_id=alert_id, action=event.action, actor=event.actor,
+                note=event.note, created_at=event.created_at.isoformat())
 
 
 
