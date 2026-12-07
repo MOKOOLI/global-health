@@ -144,6 +144,16 @@ export interface SourceReadinessResp {
   excluded_synthetic_sources: number; sources: SourceReadinessRow[];
 }
 
+export interface SourceObservatoryPoint {
+  date: string; sources_reporting: number; source_country_pairs: number;
+  observed_points: number; expected_points: number;
+  mean_completeness: number | null; point_completeness: number | null;
+}
+export interface SourceObservatoryResp {
+  disease: string; scope: "persisted_real_source_snapshots"; note: string;
+  snapshots: number; timeline: SourceObservatoryPoint[];
+}
+
 export interface SourceAlert {
   alert_id: string; source_code: string; source_name: string;
   code: string; severity: "notice" | "warning"; status: "active" | "acknowledged" | "resolved";
