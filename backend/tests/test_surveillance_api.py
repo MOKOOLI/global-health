@@ -72,6 +72,17 @@ def test_series_detail_and_errors(client):
     assert client.get("/api/surveillance/mpox/status?as_of=garbage").status_code == 422
 
 
+def test_aggregate_pattern_excludes_synthetic_series():
+    rows = [
+        dict(iso3="BRA", who_region="AMR", phase="epidemic", trend="rising", stale=False),
+        dict(iso3="USA", who_region="AMR", phase="epidemic", trend="rising", stale=False,
+             source_is_synthetic=True),
+    ]
+    result = S.pattern(rows)
+    assert result["n_reporting"] == 1
+    assert result["n_epidemic"] == 1
+
+
 def test_board_and_replay(client):
     b = client.get("/api/surveillance/board").json()
     assert b and b[0]["pattern"]["label"]
