@@ -161,6 +161,32 @@ Text or voice ("breast cancer in the UK 2020?" / «آمار سرطان سینه 
   and read the report.
 - **Deploying** (GitHub + Vercel + Postgres + scheduled refresh): see `DEPLOY.md`. CI and a daily refresh workflow are in `.github/workflows/`.
 
+## Surveillance source operations and provenance
+
+The surveillance page exposes three distinct operational views:
+
+- **Source profile**: observed country coverage, recent-window completeness, latest observation, source URL, licence and citation metadata.
+- **Source monitoring**: current-snapshot checks for delayed/stale observations, low recent completeness and incomplete provenance. These checks do not infer historical changes.
+- **Source change history**: persisted snapshots captured after successful weekly ETL writes. The API compares the latest two snapshots for country-coverage, completeness and source-metadata changes.
+- **Operational readiness**: an explainable 0–100 indicator built from freshness (40%), recent-window completeness (40%) and provenance metadata (20%). Missing components are excluded and remaining weights are renormalized. Country count is shown separately and is not scored.
+
+The readiness indicator is **not** a scientific validity, accuracy, representativeness, or outbreak-risk score. Synthetic sources are excluded from readiness and historical comparisons; they remain explicitly labelled in the interface.
+
+For an existing database, create an initial comparison baseline for all observed weekly sources:
+
+```bash
+cd backend
+python -m etl.run snapshot-sources
+```
+
+Limit baseline capture to one disease:
+
+```bash
+python -m etl.run snapshot-sources --only mpox
+```
+
+Subsequent successful weekly ETL loads append snapshots automatically. The history endpoint is `GET /api/surveillance/{slug}/sources/history`; the readiness endpoint is `GET /api/surveillance/{slug}/sources/readiness`. Snapshot writes are performed by the ETL workflow, not by anonymous public API requests.
+
 ## API keys, rate limits and data licences
 
 - Every `/api/` call is rate-limited: anonymous per IP, or per key via the `X-API-Key` header
