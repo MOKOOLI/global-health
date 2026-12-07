@@ -92,6 +92,42 @@ curl -sS -X PATCH 'https://YOUR_HOST/api/developer/access-requests/REQUEST_ID' \
 
 After approval, an operator may create a separate API key using the CLI instructions above and communicate it through an approved secure channel. Do not send keys in public comments or include them in application notes. The review endpoints expose applicant contact and research details, so restrict the admin secret to authorized operators and rotate it if exposed.
 
+
+## Official lightweight clients
+
+### Python
+
+The dependency-light client is in `clients/python/ghatlas.py`:
+
+```python
+from ghatlas import Atlas
+
+atlas = Atlas("https://YOUR_API_HOST", api_key="YOUR_KEY")
+catalogue = atlas.json("/api/diseases", only_with_data=True)
+usage = atlas.developer_usage()
+print(len(catalogue), usage["totals"]["requests"])
+```
+
+The client also provides `surveillance_status`, `source_profiles`, `source_observatory`, `source_alerts`, `age_standardise`, and `apply_for_research_access`.
+
+### JavaScript
+
+A dependency-free Fetch client is available at `clients/javascript/ghatlas.mjs`:
+
+```javascript
+import { GlobalHealthAtlas, AtlasApiError } from "./ghatlas.mjs";
+
+const atlas = new GlobalHealthAtlas({
+  baseUrl: "https://YOUR_API_HOST",
+  apiKey: process.env.GHA_API_KEY, // server-side only
+});
+const countries = await atlas.countries({ q: "Germany" });
+const status = await atlas.surveillanceStatus("mpox", { lang: "en" });
+console.log(countries.length, status.as_of);
+```
+
+The JavaScript client exposes `meta`, `countries`, `diseases`, `ask`, `surveillanceStatus`, `ageStandardise`, `developerUsage`, and `applyForResearchAccess`. It surfaces HTTP status and `Retry-After` on errors; callers should back off after HTTP 429. Do not embed API keys in browser bundles or public repositories.
+
 ## Examples
 
 ```bash
