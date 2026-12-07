@@ -58,7 +58,7 @@ export default function ComparePage() {
     countries: isos.join(","), age: ageGroup, lang: locale,
   });
   useEffect(() => {
-    const groups = trend.data?.age_groups ?? [];
+    const groups = trend.data?.indicator.code === indicator ? trend.data.age_groups : [];
     if (groups.length && !groups.includes(ageGroup)) {
       setAgeGroup(groups.includes("ASR") ? "ASR" : groups[0]);
     }
