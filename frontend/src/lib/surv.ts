@@ -22,7 +22,7 @@ export interface BoardRow {
 }
 export interface ReportingQuality {
   window_weeks: number; observed_weeks: number; completeness: number | null;
-  latest_consecutive_missing_weeks: number; band: "adequate" | "limited" | "batch_reported" | "insufficient_history"; note: string;
+  latest_consecutive_missing_weeks: number; band: "adequate" | "limited" | "batch_reported" | "insufficient_history"; note: string; note_fa: string;
 }
 export interface StatusRow {
   iso3: string; iso_numeric: string | null; name: string; who_region: string | null; phase: Phase;
@@ -75,7 +75,7 @@ export const S_TXT = {
     legend: "راهنما", board: "نمای کلی بیماری‌ها", reporting: "کشور گزارش‌دهنده", epi: "کشور با سیگنال",
     syntheticSource: "داده‌ی آزمایشی/ساختگی — برای تصمیم واقعی استفاده نشود", sourceData: "منبع داده" ,
     regions: "منطقه‌ی WHO", source: "منبع", mapLabel: "نقشه‌ی وضعیت کشورها", loading: "در حال بارگذاری…",
-    table: "جدول کشورها (بر اساس شدت سیگنال)", reportQuality: "کامل‌بودن گزارش‌دهی", adequate: "مناسب", limited: "محدود", batchReported: "گزارش دسته‌ای", insufficientHistory: "سابقه ناکافی",
+    table: "جدول کشورها (بر اساس شدت سیگنال)", reportQuality: "کامل‌بودن گزارش‌دهی", missingWeeks: "هفته‌های بدون گزارش متوالی", adequate: "مناسب", limited: "محدود", batchReported: "گزارش دسته‌ای", insufficientHistory: "سابقه ناکافی",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -91,7 +91,7 @@ export const S_TXT = {
     legend: "Legend", board: "Disease overview", reporting: "reporting countries", epi: "countries with a signal",
     syntheticSource: "Synthetic test data — do not use for real-world decisions", sourceData: "Data source",
     regions: "WHO regions", source: "Source", mapLabel: "Country status map", loading: "Loading…",
-    table: "Countries (by signal strength)", reportQuality: "Reporting completeness", adequate: "Adequate", limited: "Limited", batchReported: "Batch reported", insufficientHistory: "Insufficient history",
+    table: "Countries (by signal strength)", reportQuality: "Reporting completeness", missingWeeks: "Consecutive weeks without reports", adequate: "Adequate", limited: "Limited", batchReported: "Batch reported", insufficientHistory: "Insufficient history",
   },
 };
 
