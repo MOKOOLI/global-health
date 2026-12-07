@@ -143,3 +143,13 @@ export interface SourceReadinessResp {
   bands: { strong_min: number; moderate_min: number };
   excluded_synthetic_sources: number; sources: SourceReadinessRow[];
 }
+
+export interface SourceAlert {
+  alert_id: string; source_code: string; source_name: string;
+  code: string; severity: "notice" | "warning"; status: "active";
+  message: string; observed_at: string; evidence: Record<string, string | number | null>;
+}
+export interface SourceAlertsResp {
+  disease: string; scope: "read_only_operational_alerts"; note: string;
+  active_count: number; alerts: SourceAlert[];
+}
