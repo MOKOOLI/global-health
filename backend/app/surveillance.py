@@ -395,7 +395,8 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
         as_of=sd.dates[i].isoformat(),
         assessment=dict(phase=a.phase, trend=a.trend, ratio=a.ratio, score=a.score, growth=a.growth,
                         r_estimate=a.r_estimate, baseline_method=a.baseline_method,
-                        exceedances_last3=a.exceedances_last3, presence_52w=a.presence_52w,\n                        reporting_quality=reporting_quality(sd, i)),
+                        exceedances_last3=a.exceedances_last3, presence_52w=a.presence_52w,
+                        reporting_quality=reporting_quality(sd, i)),
         points=pts, forecast=fc, findings=series_findings(loaded, sd, i, fc, newest),
     )
 
