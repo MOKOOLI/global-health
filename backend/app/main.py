@@ -1,4 +1,7 @@
 from contextlib import asynccontextmanager
+from datetime import date, timedelta
+
+from sqlalchemy import select
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -7,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from . import apikeys
 from .db import SessionLocal, init_db
+from .models import ApiKey, ApiUsageDaily
 from .routes import router
 from .routes_extra import router as extra_router
 from .routes_feeds import router as feeds_router
@@ -62,12 +66,22 @@ async def rate_limit(request: Request, call_next):
         if found is None:
             return JSONResponse({"detail": "Invalid or revoked API key"}, status_code=401)
         tier, ident = found, "key:" + apikeys.hash_key(key)
+        request.state.api_key_hash = apikeys.hash_key(key)
+        request.state.api_key_tier = tier
     limit = apikeys.TIERS[tier]
     ok, remaining, retry = limiter.check(ident, limit)
     if not ok:
         return JSONResponse({"detail": f"Rate limit exceeded ({limit}/min for tier {tier})"}, status_code=429,
                             headers={"Retry-After": str(retry), "X-RateLimit-Limit": str(limit), "X-RateLimit-Remaining": "0"})
     resp = await call_next(request)
+    key_hash = getattr(request.state, "api_key_hash", None)
+    if key_hash:
+        try:
+            with SessionLocal() as db:
+                apikeys.record_usage(db, key_hash, resp.status_code)
+        except Exception:  # noqa: BLE001
+            import logging
+            logging.getLogger(__name__).exception("API usage counter could not be persisted")
     resp.headers["X-RateLimit-Limit"] = str(limit)
     resp.headers["X-RateLimit-Remaining"] = str(remaining)
     return resp
@@ -83,6 +97,53 @@ async def security_headers(request: Request, call_next):
     if request.url.scheme == "https":
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
+
+
+
+@app.get("/api/developer/usage")
+def developer_usage(request: Request):
+    """Return usage for the authenticated API key only; no key can inspect another key."""
+    key_hash = getattr(request.state, "api_key_hash", None)
+    if not key_hash:
+        raise HTTPException(401, "A valid X-API-Key header is required")
+    with SessionLocal() as db:
+        key = db.scalar(select(ApiKey).where(ApiKey.key_hash == key_hash, ApiKey.revoked.is_(False)))
+        if key is None:
+            raise HTTPException(401, "API key is invalid or revoked")
+        since = date.today() - timedelta(days=29)
+        rows = list(db.scalars(
+            select(ApiUsageDaily)
+            .where(ApiUsageDaily.key_hash == key_hash, ApiUsageDaily.usage_date >= since)
+            .order_by(ApiUsageDaily.usage_date.asc())
+        ))
+        total_requests = sum(row.request_count for row in rows)
+        total_success = sum(row.success_count for row in rows)
+        total_errors = sum(row.error_count for row in rows)
+        return {
+            "key": {
+                "prefix": key.prefix,
+                "tier": key.tier,
+                "created_at": key.created_at.isoformat() if key.created_at else None,
+                "last_used_at": key.last_used_at.isoformat() if key.last_used_at else None,
+            },
+            "rate_limit": {"requests_per_minute": apikeys.TIERS[key.tier]},
+            "period_days": 30,
+            "totals": {
+                "requests": total_requests,
+                "successful": total_success,
+                "errors": total_errors,
+            },
+            "daily": [
+                {
+                    "date": row.usage_date.isoformat(),
+                    "requests": row.request_count,
+                    "successful": row.success_count,
+                    "errors": row.error_count,
+                }
+                for row in rows
+            ],
+            "note": "Daily counters include authenticated requests accepted by the rate limiter. The current usage-dashboard request is recorded immediately after this response.",
+        }
 
 
 app.include_router(router)
