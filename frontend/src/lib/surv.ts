@@ -102,3 +102,14 @@ export interface SourceProfile {
 export interface SourceProfilesResp {
   disease: string; as_of: string; note: string; sources: SourceProfile[];
 }
+
+export interface SourceMonitoringFlag { code: string; severity: "notice" | "warning"; message: string }
+export interface SourceMonitoringRow {
+  code: string; name: string; countries: number; freshness_band: string;
+  completeness: number | null; flags: SourceMonitoringFlag[]; status: "ok" | "notice" | "warning";
+}
+export interface SourceMonitoringResp {
+  disease: string; as_of: string; scope: "current_snapshot"; note: string;
+  rules: { stale_after_weeks: number; delayed_after_weeks: number; minimum_completeness: number };
+  excluded_synthetic_sources: number; sources: SourceMonitoringRow[];
+}
