@@ -64,6 +64,9 @@ def test_as_of_time_machine_uses_only_past_data(client):
 def test_series_detail_and_errors(client):
     r = client.get("/api/surveillance/mpox/series/bra?lang=fa").json()
     assert r["assessment"]["phase"] in ("epidemic", "watch") and r["points"] and r["findings"]
+    assert r["source"]["code"] == "TEST" and r["source"]["is_synthetic"] is False
+    status = client.get("/api/surveillance/mpox/status").json()
+    assert all("source_is_synthetic" in row for row in status["rows"])
     assert client.get("/api/surveillance/mpox/series/ZZZ").status_code == 404
     assert client.get("/api/surveillance/nope/status").status_code == 404
     assert client.get("/api/surveillance/mpox/status?as_of=garbage").status_code == 422
