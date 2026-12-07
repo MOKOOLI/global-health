@@ -177,6 +177,45 @@ def introduced(loaded: Loaded, sd: SeriesData, d: date) -> bool:
     return (fe - ds).days >= 7 * INTRO_MIN_PRIOR_WEEKS and 0 <= (d - fe).days < 7 * INTRO_WINDOW_WEEKS
 
 
+
+def reporting_quality(sd: SeriesData, index: int, window: int = 8) -> dict:
+    """Describe recent reporting completeness separately from outbreak intensity.
+
+    Batch-reported feeds are labelled explicitly: weekly completeness is not a fair
+    quality test for sources that publish in periodic batches.
+    """
+    raw = sd.raw if sd.raw is not None else sd.y
+    start = max(0, index - window + 1)
+    recent = np.asarray(raw[start:index + 1], dtype=float)
+    expected = len(recent)
+    observed = int(np.isfinite(recent).sum())
+    completeness = observed / expected if expected else None
+    latest_gap = 0
+    for value in recent[::-1]:
+        if np.isfinite(value):
+            break
+        latest_gap += 1
+    if sd.smoothed:
+        band = "batch_reported"
+    elif expected < min(window, 6):
+        band = "insufficient_history"
+    elif completeness is not None and completeness >= 0.75 and latest_gap <= 1:
+        band = "adequate"
+    else:
+        band = "limited"
+    return dict(
+        window_weeks=expected,
+        observed_weeks=observed,
+        completeness=round(completeness, 3) if completeness is not None else None,
+        latest_consecutive_missing_weeks=latest_gap,
+        band=band,
+        note=(
+            "Batch reporting detected; weekly completeness is not interpreted as missingness."
+            if band == "batch_reported" else
+            "Reporting completeness is a data-availability indicator, not a measure of epidemiological risk."
+        ),
+    )
+
 def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
     out = []
     for sd in loaded.series.values():
@@ -190,7 +229,7 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
             who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=stale,
             last_week=a.last_week.isoformat() if a.last_week else None, last_value=a.last_value,
             expected=a.expected, upper=a.upper, ratio=a.ratio, score=a.score,
-            growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,
+            growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,\n            reporting_quality=reporting_quality(sd, i),
             source=sd.source_code, source_is_synthetic=sd.source_is_synthetic,
             intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
         ))
