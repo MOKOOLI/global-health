@@ -57,6 +57,12 @@ export default function ComparePage() {
   const trend = useApi<TrendResp>(indicator && isos.length ? `/indicators/${indicator}/trend` : null, {
     countries: isos.join(","), age: ageGroup, lang: locale,
   });
+  useEffect(() => {
+    const groups = trend.data?.age_groups ?? [];
+    if (groups.length && !groups.includes(ageGroup)) {
+      setAgeGroup(groups.includes("ASR") ? "ASR" : groups[0]);
+    }
+  }, [trend.data?.age_groups, ageGroup]);
 
   const nameOf = (iso: string) => countries.data?.find((c) => c.iso3 === iso)?.name ?? iso;
   const unitLabel = trend.data ? label("units", trend.data.indicator.unit) : "";
@@ -124,7 +130,7 @@ export default function ComparePage() {
         {detail.data && detail.data.indicators.length > 0 && (
           <label>
             <span>{t("indicator")}</span>
-            <select value={indicator} onChange={(e) => setIndicator(e.target.value)}>
+            <select value={indicator} onChange={(e) => { setIndicator(e.target.value); setAgeGroup("ALL"); }}>
               {detail.data.indicators.map((i) => (<option key={i.code} value={i.code}>{i.name}</option>))}
             </select>
           </label>
