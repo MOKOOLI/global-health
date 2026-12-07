@@ -20,7 +20,11 @@ export interface BoardRow {
   slug: string; name: string; as_of: string; weeks_behind_today: number; pattern: Pattern;
   top: { iso3: string; name: string; phase: Phase; trend: string; ratio: number | null }[];
 }
-export interface ReportingQuality {\n  window_weeks: number; observed_weeks: number; completeness: number | null;\n  latest_consecutive_missing_weeks: number; band: "adequate" | "limited" | "batch_reported" | "insufficient_history"; note: string;\n}\nexport interface StatusRow {
+export interface ReportingQuality {
+  window_weeks: number; observed_weeks: number; completeness: number | null;
+  latest_consecutive_missing_weeks: number; band: "adequate" | "limited" | "batch_reported" | "insufficient_history"; note: string;
+}
+export interface StatusRow {
   iso3: string; iso_numeric: string | null; name: string; who_region: string | null; phase: Phase;
   trend: "rising" | "falling" | "flat" | "unknown"; stale: boolean; last_week: string | null;
   last_value: number | null; expected: number | null; upper: number | null; ratio: number | null;
