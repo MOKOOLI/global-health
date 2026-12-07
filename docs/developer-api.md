@@ -93,6 +93,18 @@ curl -sS -X PATCH 'https://YOUR_HOST/api/developer/access-requests/REQUEST_ID' \
 After approval, an operator may create a separate API key using the CLI instructions above and communicate it through an approved secure channel. Do not send keys in public comments or include them in application notes. The review endpoints expose applicant contact and research details, so restrict the admin secret to authorized operators and rotate it if exposed.
 
 
+## Service status and operational checks
+
+- `GET /api/status` returns a public operational snapshot: API process status, database connectivity, whether the core country/disease catalogue is populated, process uptime, and basic loaded-row counts.
+- The bilingual dashboard is available at `/{locale}/status` and refreshes automatically every 60 seconds; manual refresh is also available.
+- This is a lightweight process/database check, **not** an external synthetic monitor. It does not probe WHO/GBD upstream services, guarantee data freshness, certify scientific quality, or promise uptime. For independent availability monitoring, probe `/api/status` from an external monitor and alert on non-2xx responses or a `degraded` state.
+
+Example:
+
+```bash
+curl -fsS https://YOUR_API_HOST/api/status
+```
+
 ## Official lightweight clients
 
 ### Python
