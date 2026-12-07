@@ -78,6 +78,7 @@ def test_age_group_filter_and_trend_metadata(client):
 
     asr_map = client.get(f"/api/indicators/{code}/map", params={"age": "ASR"}).json()
     assert asr_map["n"] == 1
+    assert asr_map["selected_age_group"] == "ASR"
     assert asr_map["data"][0]["value"] == pytest.approx(12.34)
     assert "ASR" in asr_map["age_groups"]
 
