@@ -128,7 +128,7 @@ def test_research_access_application_and_admin_review(client, monkeypatch):
         headers={"X-API-Access-Admin-Key": "test-admin-secret"},
     )
     assert reviewed.status_code == 200 and reviewed.json()["status"] == "approved"
-    assert client.get("/api/developer/access-requests", headers={"X-API-Access-Admin-Key": "test-admin-secret"}).json()["items"][0]["status"] == "approved"
+    assert client.get("/api/developer/access-requests?status=all", headers={"X-API-Access-Admin-Key": "test-admin-secret"}).json()["items"][0]["status"] == "approved"
     with SessionLocal() as db:
         row = db.get(ApiAccessRequest, request_id)
         assert row.email == "researcher@university.edu"
