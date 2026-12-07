@@ -182,6 +182,28 @@ class SurveillanceWeekly(Base):
     value: Mapped[float] = mapped_column(Float)
 
 
+
+class SurveillanceSourceSnapshot(Base):
+    """Point-in-time operational metadata captured after a surveillance ETL load."""
+
+    __tablename__ = "surveillance_source_snapshot"
+    __table_args__ = (
+        Index("ix_source_snapshot_lookup", "disease_id", "source_id", "captured_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    disease_id: Mapped[int] = mapped_column(ForeignKey("disease.id"), index=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), index=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    country_count: Mapped[int] = mapped_column(Integer, default=0)
+    observed_points: Mapped[int] = mapped_column(Integer, default=0)
+    expected_points: Mapped[int] = mapped_column(Integer, default=0)
+    latest_observation: Mapped[date | None] = mapped_column(Date)
+    completeness: Mapped[float | None] = mapped_column(Float)
+    metadata_fingerprint: Mapped[str] = mapped_column(String(64))
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
 class ApiKey(Base):
     """API keys are stored only as SHA-256 hashes; the plain key is shown once at creation."""
     __tablename__ = "api_key"
