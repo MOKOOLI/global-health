@@ -112,6 +112,7 @@ export default function Header() {
       { href: "review-workflow", label: locale === "fa" ? "بازبینی علمی" : "Scientific review" },
       { href: "collaboration", label: locale === "fa" ? "همکاری علمی" : "Collaboration" },
       { href: "evidence-tracker", label: locale === "fa" ? "ردیاب شواهد" : "Evidence tracker" },
+      { href: "concordance", label: locale === "fa" ? "آزمایشگاه تطبیق بین‌منبعی" : "Cross-source concordance" },
     ] },
     { id: "data", label: locale === "fa" ? "داده و منابع" : "Data & sources", items: [
       { href: "data", label: locale === "fa" ? "داده و API" : "Data & API" },
