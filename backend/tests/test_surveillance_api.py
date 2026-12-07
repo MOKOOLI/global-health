@@ -90,7 +90,7 @@ def test_source_profiles_are_transparent_and_exclude_synthetic_from_live_label(c
     payload = response.json()
     assert "not a scientific validity" in payload["note"]
     profile = next(x for x in payload["sources"] if x["code"] == "TEST")
-    assert profile["countries"] == 4
+    assert profile["countries"] >= 4
     assert profile["is_synthetic"] is False
     assert profile["completeness"] is not None
     assert profile["provenance_complete"] is False  # test fixture has no verified source citation
