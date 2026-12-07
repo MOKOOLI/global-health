@@ -193,13 +193,13 @@ def api_performance(days: int = 7):
                 estimate = label
                 break
         item["p95_latency_bucket_ms"] = estimate
+        total_latency += item["total_latency_ms"]
         item.pop("total_latency_ms")
         for field in ("le_100_ms", "le_300_ms", "le_1000_ms", "gt_1000_ms"):
             item.pop(field)
         endpoints.append(item)
         total_requests += n
         total_errors += item["server_errors"]
-        total_latency += item["total_latency_ms"]
     endpoints.sort(key=lambda x: (x["average_latency_ms"], x["requests"]), reverse=True)
     return {
         "period_days": days,
