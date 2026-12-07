@@ -204,6 +204,24 @@ class SurveillanceSourceSnapshot(Base):
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class SourceAlertAudit(Base):
+    """Append-only lifecycle audit for operational source alerts."""
+    __tablename__ = "source_alert_audit"
+    __table_args__ = (
+        Index("ix_source_alert_audit_lookup", "alert_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[str] = mapped_column(String(64), index=True)
+    disease_slug: Mapped[str] = mapped_column(String(80), index=True)
+    source_code: Mapped[str] = mapped_column(String(80), index=True)
+    alert_code: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(16))
+    actor: Mapped[str] = mapped_column(String(120), default="admin")
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
 class ApiKey(Base):
     """API keys are stored only as SHA-256 hashes; the plain key is shown once at creation."""
     __tablename__ = "api_key"
