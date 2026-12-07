@@ -252,6 +252,27 @@ class ApiUsageDaily(Base):
     error_count: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class ApiAccessRequest(Base):
+    """Research API access applications; no API secret is stored in this workflow."""
+    __tablename__ = "api_access_request"
+    __table_args__ = (
+        Index("ix_api_access_status_created", "status", "created_at"),
+        Index("ix_api_access_email_created", "email", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    institution: Mapped[str] = mapped_column(String(180))
+    research_area: Mapped[str] = mapped_column(String(120))
+    purpose: Mapped[str] = mapped_column(Text)
+    expected_volume: Mapped[str] = mapped_column(String(40), default="unknown")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    admin_note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class ResilienceEvent(Base):
     """Auditable status transitions and explicitly simulated exercises."""
     __tablename__ = "resilience_event"
