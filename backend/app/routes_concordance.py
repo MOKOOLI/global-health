@@ -29,11 +29,13 @@ def concordance_candidates(
             Observation.age_group, Observation.value, Observation.low,
             Observation.high, Observation.data_quality,
             Indicator.id.label("indicator_id"), Indicator.code.label("indicator_code"),
-            Indicator.name_en.label("indicator_name"), Indicator.measure,
-            Indicator.unit, Indicator.age_standardized, Indicator.disease_id,
+            Indicator.name_en.label("indicator_name"), Indicator.external_code,
+            Indicator.measure, Indicator.unit, Indicator.age_standardized,
+            Indicator.higher_is_worse, Indicator.disease_id,
             Disease.slug.label("disease_slug"), Disease.name_en.label("disease_name"),
             Source.code.label("source_code"), Source.name.label("source_name"),
             Source.url.label("source_url"), Source.license.label("source_license"),
+            Source.citation.label("source_citation"),
         )
         .join(Indicator, Indicator.id == Observation.indicator_id)
         .join(Source, Source.id == Indicator.source_id)
@@ -78,6 +80,9 @@ def concordance_candidates(
                     "source_url": row["source_url"], "source_license": row["source_license"],
                     "indicator_code": row["indicator_code"],
                     "indicator_name": row["indicator_name"],
+                    "external_code": row["external_code"],
+                    "higher_is_worse": row["higher_is_worse"],
+                    "source_citation": row["source_citation"],
                     "value": row["value"], "low": row["low"], "high": row["high"],
                     "data_quality": row["data_quality"],
                 }
