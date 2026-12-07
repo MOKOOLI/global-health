@@ -56,6 +56,7 @@ export interface MapResp {
   years: number[];
   sexes: string[];
   age_groups: string[];
+  selected_age_group: string;
   breaks: number[];
   min: number;
   max: number;
