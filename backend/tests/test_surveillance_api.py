@@ -101,6 +101,20 @@ def test_source_profiles_are_transparent_and_exclude_synthetic_from_live_label(c
     assert profile["freshness_band"] in ("recent", "delayed", "stale", "unknown")
 
 
+def test_source_monitoring_is_explicit_and_excludes_synthetic(client):
+    response = client.get("/api/surveillance/mpox/monitoring")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scope"] == "current_snapshot"
+    assert "not a scientific validity" in payload["note"]
+    assert payload["rules"]["minimum_completeness"] == 0.8
+    assert all(not row["code"].startswith("SYNTH") for row in payload["sources"])
+    assert all("flags" in row and row["status"] in ("ok", "notice", "warning")
+               for row in payload["sources"])
+    assert client.get("/api/surveillance/unknown/monitoring").status_code == 404
+
+
+
 def test_board_and_replay(client):
     b = client.get("/api/surveillance/board").json()
     assert b and b[0]["pattern"]["label"]
