@@ -170,3 +170,23 @@ def test_resilience_admin_endpoints_require_configured_token(client, monkeypatch
     assert history.status_code == 503
     simulation = client.post("/api/resilience/simulate", json={"scenario": "database_outage"})
     assert simulation.status_code == 503
+
+
+def test_api_performance_metrics_aggregate_route_latency_without_query_data(client):
+    first = client.get("/api/countries", params={"q": "Germany"})
+    second = client.get("/api/countries", params={"q": "France"})
+    assert first.status_code == 200 and second.status_code == 200
+    response = client.get("/api/metrics/performance", params={"days": 1})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["totals"]["requests"] >= 2
+    endpoint = next(item for item in body["endpoints"] if item["route"] == "/api/countries")
+    assert endpoint["requests"] >= 2
+    assert endpoint["average_latency_ms"] >= 0
+    assert endpoint["p95_latency_bucket_ms"] in ("100", "300", "1000", ">1000")
+    assert "Germany" not in str(body) and "France" not in str(body)
+    assert "No IP addresses" in body["methodology"]
+
+
+def test_api_performance_metrics_validate_window(client):
+    assert client.get("/api/metrics/performance", params={"days": 2}).status_code == 422
