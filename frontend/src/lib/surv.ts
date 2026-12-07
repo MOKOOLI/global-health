@@ -24,7 +24,7 @@ export interface StatusRow {
   iso3: string; iso_numeric: string | null; name: string; who_region: string | null; phase: Phase;
   trend: "rising" | "falling" | "flat" | "unknown"; stale: boolean; last_week: string | null;
   last_value: number | null; expected: number | null; upper: number | null; ratio: number | null;
-  score: number; intro: boolean; smoothed: boolean; source: string;
+  score: number; intro: boolean; smoothed: boolean; source: string; source_is_synthetic: boolean;
   r_estimate: { mean: number; low: number; high: number } | null;
 }
 export interface StatusResp {
@@ -40,7 +40,7 @@ export interface Forecast {
 }
 export interface SeriesResp {
   iso3: string; name: string; metric: string; unit: string; as_of: string; note: string | null;
-  source: { code: string; name: string };
+  source: { code: string; name: string; is_synthetic: boolean };
   assessment: { phase: Phase; trend: string; ratio: number | null; score: number;
     growth: { r_week: number; time_days: number | null; significant: boolean } | null;
     r_estimate: { mean: number; low: number; high: number } | null };
@@ -69,6 +69,7 @@ export const S_TXT = {
     intro: "نخستین مورد", r: "عدد بازتولید (تقریبی)", noSeries: "داده‌ای برای نمایش نیست.",
     empty: "هنوز داده‌ی هفتگی بارگذاری نشده. دستور etl.run surv را اجرا کنید.",
     legend: "راهنما", board: "نمای کلی بیماری‌ها", reporting: "کشور گزارش‌دهنده", epi: "کشور با سیگنال",
+    syntheticSource: "داده‌ی آزمایشی/ساختگی — برای تصمیم واقعی استفاده نشود", sourceData: "منبع داده" ,
     regions: "منطقه‌ی WHO", source: "منبع", mapLabel: "نقشه‌ی وضعیت کشورها", loading: "در حال بارگذاری…",
     table: "جدول کشورها (بر اساس شدت سیگنال)",
   },
@@ -84,6 +85,7 @@ export const S_TXT = {
     intro: "First case", r: "Reproduction number (indicative)", noSeries: "No data to show.",
     empty: "No weekly data loaded yet. Run etl.run surv.",
     legend: "Legend", board: "Disease overview", reporting: "reporting countries", epi: "countries with a signal",
+    syntheticSource: "Synthetic test data — do not use for real-world decisions", sourceData: "Data source",
     regions: "WHO regions", source: "Source", mapLabel: "Country status map", loading: "Loading…",
     table: "Countries (by signal strength)",
   },
