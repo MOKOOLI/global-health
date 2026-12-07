@@ -1,5 +1,5 @@
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
@@ -110,7 +110,7 @@ def developer_usage(request: Request):
         key = db.scalar(select(ApiKey).where(ApiKey.key_hash == key_hash, ApiKey.revoked.is_(False)))
         if key is None:
             raise HTTPException(401, "API key is invalid or revoked")
-        since = date.today() - timedelta(days=29)
+        since = datetime.utcnow().date() - timedelta(days=29)
         rows = list(db.scalars(
             select(ApiUsageDaily)
             .where(ApiUsageDaily.key_hash == key_hash, ApiUsageDaily.usage_date >= since)
