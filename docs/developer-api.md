@@ -221,3 +221,34 @@ print(status["as_of"], observatory["snapshots"])
 - Public key self-registration and online billing are not implemented.
 - Rate-limit counters are shared only when Redis is configured.
 - The API is not a clinical decision-support device.
+
+## Data quality intelligence
+
+- `GET /api/data-quality?limit=50000` performs a read-only screening pass over non-synthetic observations.
+- Checks include negative values for non-negative measure units, percentages outside 0–100, invalid lower/upper intervals, point estimates outside supplied intervals, and statistical outliers within a country-indicator-sex-age series.
+- Statistical screening requires at least five observations and uses a conventional 1.5×IQR fence. This is a review signal, not an automatic rejection rule.
+- The response includes counts by issue type, up to 100 example flags, scan coverage and a truncation indicator. The default scan limit is 50,000; allowed values are 1,000–100,000.
+- The endpoint never modifies or deletes observations. Synthetic sources are excluded.
+- Duplicate natural keys are guarded by the database uniqueness constraint. The endpoint does not claim to detect upstream duplicates that were rejected before ingestion.
+- Cross-source disagreement and source-specific plausibility ranges are not inferred. Human review and provider documentation remain necessary before correcting or excluding data.
+
+Example:
+
+```bash
+curl -fsS 'https://YOUR_API_HOST/api/data-quality?limit=50000'
+```
+
+Python SDK:
+
+```python
+report = atlas.data_quality(limit=50000)
+print(report["summary"]["issues_by_type"])
+```
+
+JavaScript SDK:
+
+```js
+const report = await atlas.dataQuality({ limit: 50000 });
+console.log(report.summary.issues_by_type);
+```
+
