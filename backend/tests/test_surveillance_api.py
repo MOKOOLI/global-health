@@ -130,6 +130,44 @@ def test_source_alerts_are_read_only_stable_and_exclude_synthetic(client):
     ]
     assert client.get("/api/surveillance/unknown/sources/alerts").status_code == 404
 
+
+def test_source_alert_lifecycle_requires_secret_and_records_transitions(client, monkeypatch):
+    from app.config import settings
+
+    settings.source_alert_admin_key = None
+    alerts = client.get("/api/surveillance/mpox/sources/alerts").json()["alerts"]
+    assert alerts
+    alert_id = alerts[0]["alert_id"]
+    url = f"/api/surveillance/mpox/sources/alerts/{alert_id}/lifecycle"
+    payload = {"action": "acknowledge", "actor": "qa", "note": "Reviewed source metadata"}
+    assert client.post(url, json=payload).status_code == 503
+
+    settings.source_alert_admin_key = "test-secret"
+    assert client.post(url, json=payload, headers={"X-Source-Alert-Admin-Key": "wrong"}).status_code == 403
+    ack = client.post(url, json=payload, headers={"X-Source-Alert-Admin-Key": "test-secret"})
+    assert ack.status_code == 200
+    updated = client.get("/api/surveillance/mpox/sources/alerts").json()
+    item = next(row for row in updated["alerts"] if row["alert_id"] == alert_id)
+    assert item["status"] == "acknowledged"
+    assert item["last_action"]["actor"] == "qa"
+
+    resolved = client.post(url, json={"action": "resolve", "actor": "qa"},
+        headers={"X-Source-Alert-Admin-Key": "test-secret"})
+    assert resolved.status_code == 200
+    item = next(row for row in client.get("/api/surveillance/mpox/sources/alerts").json()["alerts"]
+                if row["alert_id"] == alert_id)
+    assert item["status"] == "resolved"
+
+    reopened = client.post(url, json={"action": "reopen", "actor": "qa"},
+        headers={"X-Source-Alert-Admin-Key": "test-secret"})
+    assert reopened.status_code == 200
+    item = next(row for row in client.get("/api/surveillance/mpox/sources/alerts").json()["alerts"]
+                if row["alert_id"] == alert_id)
+    assert item["status"] == "active"
+    assert [event["action"] for event in item["history"][:3]] == ["reopen", "resolve", "acknowledge"]
+    settings.source_alert_admin_key = None
+
+
 def test_source_readiness_is_explainable_and_excludes_synthetic(client):
     response = client.get("/api/surveillance/mpox/sources/readiness")
     assert response.status_code == 200
