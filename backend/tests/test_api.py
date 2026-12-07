@@ -26,6 +26,21 @@ def client():
         yield c
 
 
+def test_public_status_reports_api_database_and_data_catalogue(client):
+    response = client.get("/api/status")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["service"] == "Global Health Atlas API"
+    assert body["status"] == "operational"
+    assert body["checks"]["api"]["status"] == "operational"
+    assert body["checks"]["database"]["status"] == "operational"
+    assert body["checks"]["data_catalogue"]["status"] == "operational"
+    assert body["data"]["countries"] > 0
+    assert body["data"]["observations"] > 0
+    assert body["uptime_seconds"] >= 0
+    assert "does not probe upstream data providers" in body["scope_note"]
+
+
 def test_meta_flags_synthetic(client):
     m = client.get("/api/meta").json()
     assert m["has_synthetic"] is True
