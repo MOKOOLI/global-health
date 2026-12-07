@@ -20,11 +20,11 @@ export interface BoardRow {
   slug: string; name: string; as_of: string; weeks_behind_today: number; pattern: Pattern;
   top: { iso3: string; name: string; phase: Phase; trend: string; ratio: number | null }[];
 }
-export interface StatusRow {
+export interface ReportingQuality {\n  window_weeks: number; observed_weeks: number; completeness: number | null;\n  latest_consecutive_missing_weeks: number; band: "adequate" | "limited" | "batch_reported" | "insufficient_history"; note: string;\n}\nexport interface StatusRow {
   iso3: string; iso_numeric: string | null; name: string; who_region: string | null; phase: Phase;
   trend: "rising" | "falling" | "flat" | "unknown"; stale: boolean; last_week: string | null;
   last_value: number | null; expected: number | null; upper: number | null; ratio: number | null;
-  score: number; intro: boolean; smoothed: boolean; source: string; source_is_synthetic: boolean;
+  score: number; intro: boolean; smoothed: boolean; source: string; source_is_synthetic: boolean; reporting_quality: ReportingQuality;
   r_estimate: { mean: number; low: number; high: number } | null;
 }
 export interface StatusResp {
@@ -43,7 +43,7 @@ export interface SeriesResp {
   source: { code: string; name: string; is_synthetic: boolean };
   assessment: { phase: Phase; trend: string; ratio: number | null; score: number;
     growth: { r_week: number; time_days: number | null; significant: boolean } | null;
-    r_estimate: { mean: number; low: number; high: number } | null };
+    r_estimate: { mean: number; low: number; high: number } | null; reporting_quality: ReportingQuality };
   points: SeriesPoint[]; forecast: Forecast | null;
   findings: { key: string; severity: string; text_en: string; text_fa: string }[];
   smoothed?: boolean;
@@ -71,7 +71,7 @@ export const S_TXT = {
     legend: "راهنما", board: "نمای کلی بیماری‌ها", reporting: "کشور گزارش‌دهنده", epi: "کشور با سیگنال",
     syntheticSource: "داده‌ی آزمایشی/ساختگی — برای تصمیم واقعی استفاده نشود", sourceData: "منبع داده" ,
     regions: "منطقه‌ی WHO", source: "منبع", mapLabel: "نقشه‌ی وضعیت کشورها", loading: "در حال بارگذاری…",
-    table: "جدول کشورها (بر اساس شدت سیگنال)",
+    table: "جدول کشورها (بر اساس شدت سیگنال)", reportQuality: "کامل‌بودن گزارش‌دهی", adequate: "مناسب", limited: "محدود", batchReported: "گزارش دسته‌ای", insufficientHistory: "سابقه ناکافی",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -87,7 +87,7 @@ export const S_TXT = {
     legend: "Legend", board: "Disease overview", reporting: "reporting countries", epi: "countries with a signal",
     syntheticSource: "Synthetic test data — do not use for real-world decisions", sourceData: "Data source",
     regions: "WHO regions", source: "Source", mapLabel: "Country status map", loading: "Loading…",
-    table: "Countries (by signal strength)",
+    table: "Countries (by signal strength)", reportQuality: "Reporting completeness", adequate: "Adequate", limited: "Limited", batchReported: "Batch reported", insufficientHistory: "Insufficient history",
   },
 };
 
