@@ -131,6 +131,18 @@ def status(slug: str, as_of: str | None = None, lang: str = "en", db: Session = 
     )
 
 
+@router.get("/{slug}/sources")
+def sources(slug: str, db: Session = Depends(get_db)):
+    """Operational source profile: freshness, observed-point completeness and provenance."""
+    L = _loaded(db, slug)
+    return dict(
+        disease=slug,
+        as_of=SV.dataset_as_of(L).isoformat(),
+        note=("Operational metadata only; not a scientific validity or source-reliability score."),
+        sources=SV.source_profiles(L),
+    )
+
+
 @router.get("/{slug}/series/{iso3}")
 async def series(slug: str, iso3: str, as_of: str | None = None, forecast: bool = True, lang: str = "en",
                  narrate: bool = False, db: Session = Depends(get_db)):
