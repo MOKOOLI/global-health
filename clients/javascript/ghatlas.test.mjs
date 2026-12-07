@@ -62,3 +62,18 @@ test("dataFreshness helper calls the source freshness endpoint", async () => {
   assert.match(requested, /\/api\/data-freshness$/);
   assert.equal(result.summary.fresh, 2);
 });
+
+
+test("dataQuality helper calls the quality screening endpoint with scan limit", async () => {
+  let requested;
+  const atlas = new GlobalHealthAtlas({
+    baseUrl: "https://api.example.test",
+    fetchImpl: async (url) => {
+      requested = String(url);
+      return new Response(JSON.stringify({ summary: { total_flagged: 3 } }), { status: 200 });
+    },
+  });
+  const result = await atlas.dataQuality({ limit: 1000 });
+  assert.match(requested, /\/api\/data-quality\?limit=1000$/);
+  assert.equal(result.summary.total_flagged, 3);
+});
