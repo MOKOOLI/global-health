@@ -177,6 +177,11 @@ def indicator_trend(code: str, countries: str = Query(..., description="comma-se
     """Observed annual series plus explicitly exploratory diagnostics; no values are imputed."""
     ind = _ind_or_404(db, code)
     isos = [c.strip().upper() for c in countries.split(",") if c.strip()][:8]
+    age_groups = sorted(set(db.scalars(
+        select(Observation.age_group).where(
+            Observation.indicator_id == ind.id, Observation.sex == sex
+        ).distinct()
+    )))
     out = []
     for iso in isos:
         c = db.get(Country, iso)
@@ -198,6 +203,7 @@ def indicator_trend(code: str, countries: str = Query(..., description="comma-se
         out.append(item)
     return dict(
         indicator=indicator_dict(ind, lang),
+        age_groups=age_groups,
         series=out,
         analysis_disclaimer="Trend diagnostics and forecasts are exploratory summaries of observed data, not clinical predictions, causal estimates, or policy recommendations. Interpret alongside source methods, uncertainty bounds, data quality and comparability.",
     )
