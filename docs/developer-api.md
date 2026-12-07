@@ -146,7 +146,7 @@ usage = atlas.developer_usage()
 print(len(catalogue), usage["totals"]["requests"])
 ```
 
-The client also provides `surveillance_status`, `source_profiles`, `source_observatory`, `source_alerts`, `age_standardise`, and `apply_for_research_access`.
+The client also provides `surveillance_status`, `source_profiles`, `source_observatory`, `source_alerts`, `data_freshness`, `age_standardise`, and `apply_for_research_access`.
 
 ### JavaScript
 
@@ -164,7 +164,7 @@ const status = await atlas.surveillanceStatus("mpox", { lang: "en" });
 console.log(countries.length, status.as_of);
 ```
 
-The JavaScript client exposes `meta`, `countries`, `diseases`, `ask`, `surveillanceStatus`, `ageStandardise`, `developerUsage`, and `applyForResearchAccess`. It surfaces HTTP status and `Retry-After` on errors; callers should back off after HTTP 429. Do not embed API keys in browser bundles or public repositories.
+The JavaScript client exposes `meta`, `countries`, `diseases`, `ask`, `surveillanceStatus`, `dataFreshness`, `ageStandardise`, `developerUsage`, and `applyForResearchAccess`. It surfaces HTTP status and `Retry-After` on errors; callers should back off after HTTP 429. Do not embed API keys in browser bundles or public repositories.
 
 ## Examples
 
