@@ -399,7 +399,7 @@ export default function Surveillance() {
                     <td><i className="dot" style={{ background: PHASE_COLOR[r.stale ? "no_data" : r.phase] }} />{r.stale ? phaseName("no_data") : phaseName(r.phase)}</td>
                     <td>{trendName(r.trend)}</td>
                     <td>{r.ratio == null ? "–" : `${fmtN(r.ratio)}×`}</td>
-                    <td><span className="small">{r.reporting_quality.band === "adequate" ? T.adequate : r.reporting_quality.band === "limited" ? T.limited : r.reporting_quality.band === "batch_reported" ? T.batchReported : T.insufficientHistory}</span><br/><span className="small muted">{r.reporting_quality.completeness == null ? "–" : `${num(r.reporting_quality.completeness * 100, 0)}%`}</span></td><td>{r.last_week}</td>
+                    <td><span className="small">{r.reporting_quality.band === "adequate" ? T.adequate : r.reporting_quality.band === "limited" ? T.limited : r.reporting_quality.band === "batch_reported" ? T.batchReported : T.insufficientHistory}</span><br/><span className="small muted">{r.reporting_quality.completeness == null ? "–" : `${num(r.reporting_quality.completeness * 100, 0)}%`}</span>{r.reporting_quality.latest_consecutive_missing_weeks > 0 && <><br/><span className="small muted">{T.missingWeeks}: {num(r.reporting_quality.latest_consecutive_missing_weeks, 0)}</span></>}</td><td>{r.last_week}</td>
                   </tr>
                 ))}
               </tbody>
