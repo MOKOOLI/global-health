@@ -227,6 +227,33 @@ def record_source_snapshot(db: Session, disease_id: int, source_id: int) -> dict
 
 
 
+def record_all_source_snapshots(db: Session, disease_slug: str | None = None) -> dict:
+    """Create an initial or scheduled baseline for every observed surveillance source."""
+    from app.models import Disease
+
+    query = select(Disease)
+    if disease_slug:
+        query = query.where(Disease.slug == disease_slug)
+    diseases = list(db.scalars(query))
+    recorded = 0
+    excluded_synthetic = 0
+    for disease in diseases:
+        source_ids = set(db.scalars(select(SurveillanceSeries.source_id).where(
+            SurveillanceSeries.disease_id == disease.id
+        ).distinct()))
+        for source_id in source_ids:
+            source = db.get(__import__("app.models", fromlist=["Source"]).Source, source_id)
+            if source is not None and source.is_synthetic:
+                excluded_synthetic += 1
+                continue
+            result = record_source_snapshot(db, disease.id, source_id)
+            recorded += int(result.get("recorded", False))
+    db.commit()
+    return dict(diseases=len(diseases), snapshots_recorded=recorded,
+                synthetic_sources_excluded=excluded_synthetic)
+
+
+
 # ------------------------------------------------------------------------ JHU COVID (cumulative -> weekly)
 def parse_jhu_confirmed(text: str, lookup: dict[str, str]) -> tuple[Weekly, list[str]]:
     rd = csv.reader(io.StringIO(text))
