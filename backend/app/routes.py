@@ -145,6 +145,15 @@ def disease_detail(slug: str, lang: str = "en", db: Session = Depends(get_db)):
 def indicator_map(code: str, year: int | None = None, sex: str = "ALL", age: str = "ALL",
                   lang: str = "en", db: Session = Depends(get_db)):
     ind = _ind_or_404(db, code)
+    ages = sorted(set(db.scalars(
+        select(Observation.age_group).where(
+            Observation.indicator_id == ind.id, Observation.sex == sex
+        ).distinct()
+    )))
+    # If an indicator has no all-ages stratum, prefer an explicitly labelled ASR
+    # rather than returning an empty map. The chosen stratum is returned to the UI.
+    if age not in ages and age == "ALL" and "ASR" in ages:
+        age = "ASR"
     years = years_available(db, ind.id, sex, age)
     if not years:
         raise HTTPException(404, "No data for this selection")
@@ -157,7 +166,6 @@ def indicator_map(code: str, year: int | None = None, sex: str = "ALL", age: str
     ]
     vals = [r["value"] for r in data]
     sexes = sorted(set(db.scalars(select(Observation.sex).where(Observation.indicator_id == ind.id).distinct())))
-    ages = sorted(set(db.scalars(select(Observation.age_group).where(Observation.indicator_id == ind.id).distinct())))
     covered = {c.iso3: c.population for _, c in rows}
     all_c = list(db.execute(select(Country.iso3, Country.population)))
     with_pop = [(i, p) for i, p in all_c if p]
@@ -166,7 +174,7 @@ def indicator_map(code: str, year: int | None = None, sex: str = "ALL", age: str
         tot = sum(p for _, p in with_pop)
         pop_share = round(sum(p for i, p in with_pop if i in covered) / tot, 4) if tot else None
     return dict(indicator=indicator_dict(ind, lang), year=yr, years=years, sexes=sexes,
-                age_groups=ages, breaks=A.quantiles(vals), min=min(vals), max=max(vals),
+                age_groups=ages, selected_age_group=age, breaks=A.quantiles(vals), min=min(vals), max=max(vals),
                 n=len(vals), n_total=len(all_c), population_share=pop_share, data=data)
 
 
