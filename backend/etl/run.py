@@ -67,6 +67,8 @@ def main() -> None:
     ak = sub.add_parser("apikey")
     ak.add_argument("action", choices=["create", "revoke"])
     ak.add_argument("--owner"); ak.add_argument("--tier", default="free"); ak.add_argument("--prefix")
+    ss = sub.add_parser("snapshot-sources", help="capture operational baselines for existing weekly surveillance sources")
+    ss.add_argument("--only", help="disease slug (default: all diseases)")
     sub.add_parser("demo")
     args = p.parse_args()
 
@@ -145,6 +147,10 @@ def main() -> None:
             from etl.snapshot import write_snapshot
 
             out = write_snapshot(db, args.out, include_restricted=args.include_restricted)
+        elif args.cmd == "snapshot-sources":
+            from etl.surveillance import record_all_source_snapshots
+
+            out = record_all_source_snapshots(db, args.only)
         elif args.cmd == "live":
             from etl.live import run_live
 
