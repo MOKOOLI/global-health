@@ -114,6 +114,29 @@ def test_source_monitoring_is_explicit_and_excludes_synthetic(client):
     assert client.get("/api/surveillance/unknown/monitoring").status_code == 404
 
 
+def test_source_history_requires_two_snapshots_and_tracks_metadata(client):
+    first = client.get("/api/surveillance/mpox/sources/history").json()
+    assert first["scope"] == "persisted_snapshots"
+    test_source_id = None
+    with SessionLocal() as db:
+        from sqlalchemy import select
+        from app.models import Source, Disease
+        src = db.scalar(select(Source).where(Source.code == "TEST"))
+        disease = db.scalar(select(Disease).where(Disease.slug == "mpox"))
+        test_source_id = (src.id, disease.id)
+        src.license = "Updated test licence"
+        db.flush()
+        # A second successful ETL write creates a new auditable snapshot.
+        S.write_weekly(db, "mpox", "TEST", {"BRA": {START + timedelta(days=7 * (N - 1)): 999.0}})
+    second = client.get("/api/surveillance/mpox/sources/history").json()
+    profile = next(x for x in second["sources"] if x["code"] == "TEST")
+    assert len(profile["snapshots"]) >= 2
+    assert any(change["code"] == "source_metadata_changed" for change in profile["changes"])
+    assert client.get("/api/surveillance/unknown/sources/history").status_code == 404
+
+
+
+
 
 def test_board_and_replay(client):
     b = client.get("/api/surveillance/board").json()
