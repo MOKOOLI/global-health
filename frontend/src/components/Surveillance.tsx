@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta, type SourceProfilesResp, type SourceMonitoringResp, type SourceHistoryResp, type SourceReadinessResp, type SourceAlertsResp } from "@/lib/surv";
+import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta, type SourceProfilesResp, type SourceMonitoringResp, type SourceHistoryResp, type SourceReadinessResp, type SourceAlertsResp, type SourceObservatoryResp } from "@/lib/surv";
 import CiteDownload from "./CiteDownload";
 import PhaseMap from "./PhaseMap";
 
@@ -25,6 +25,7 @@ export default function Surveillance() {
   const sourceHistory = useApi<SourceHistoryResp>(slug ? `/surveillance/${slug}/sources/history` : null);
   const sourceReadiness = useApi<SourceReadinessResp>(slug ? `/surveillance/${slug}/sources/readiness` : null);
   const sourceAlerts = useApi<SourceAlertsResp>(slug ? `/surveillance/${slug}/sources/alerts` : null);
+  const sourceObservatory = useApi<SourceObservatoryResp>(slug ? `/surveillance/${slug}/sources/observatory` : null);
 
   useEffect(() => {
     if (slug || !diseases.data?.length) return;
@@ -196,6 +197,38 @@ export default function Surveillance() {
               ))}
             </div>
           ) : <p className="small muted">{L === "fa" ? "در حال حاضر هشدار عملیاتی فعالی ثبت نشده است." : "No active operational alerts."}</p>}
+        </section>
+      )}
+
+      {sourceObservatory.data && (
+        <section className="source-observatory" aria-labelledby="source-observatory-title">
+          <div className="source-monitoring-head">
+            <h2 id="source-observatory-title">{L === "fa" ? "رصدخانه روند منابع" : "Source operations observatory"}</h2>
+            <span className="small muted">{num(sourceObservatory.data.snapshots, 0)} {L === "fa" ? "نوبت ثبت" : "capture dates"}</span>
+          </div>
+          <p className="small muted">{L === "fa"
+            ? "روندها فقط از ثبت‌های موفق ETL برای منابع واقعی ساخته شده‌اند. پوشش به‌صورت زوج منبع-کشور است و کشور یکتا را نشان نمی‌دهد."
+            : sourceObservatory.data.note}</p>
+          {sourceObservatory.data.timeline.length ? (
+            <div className="observatory-timeline">
+              {sourceObservatory.data.timeline.slice(-12).map((point) => (
+                <article className="observatory-point" key={point.date}>
+                  <div className="source-profile-head">
+                    <strong>{point.date}</strong>
+                    <span className="small muted">{num(point.sources_reporting, 0)} {L === "fa" ? "منبع" : "sources"}</span>
+                  </div>
+                  <div className="observatory-metrics">
+                    <span>{L === "fa" ? "زوج منبع-کشور" : "Source-country pairs"}: <b>{num(point.source_country_pairs, 0)}</b></span>
+                    <span>{L === "fa" ? "کامل‌بودن میانگین" : "Mean completeness"}: <b>{point.mean_completeness == null ? "–" : `${num(point.mean_completeness * 100, 1)}%`}</b></span>
+                  </div>
+                  <div className="readiness-track" role="img" aria-label={L === "fa" ? "کامل‌بودن میانگین" : "Mean completeness"}>
+                    <span style={{ width: `${Math.max(0, Math.min(100, (point.mean_completeness ?? 0) * 100))}%` }} />
+                  </div>
+                  <span className="small muted">{L === "fa" ? "نقاط مشاهده‌شده / مورد انتظار: " : "Observed / expected points: "}{num(point.observed_points, 0)} / {num(point.expected_points, 0)}</span>
+                </article>
+              ))}
+            </div>
+          ) : <p className="small muted">{L === "fa" ? "برای ساخت روند، حداقل یک ثبت موفق ETL لازم است." : "A successful ETL snapshot is required to build the trend."}</p>}
         </section>
       )}
 
