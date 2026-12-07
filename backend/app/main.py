@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from time import monotonic
 
-from sqlalchemy import select
+from sqlalchemy import case, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -139,7 +139,7 @@ async def api_performance_metrics(request: Request, call_next):
                     "request_count": table.c.request_count + 1,
                     "server_error_count": table.c.server_error_count + values["server_error_count"],
                     "total_latency_ms": table.c.total_latency_ms + elapsed_ms,
-                    "max_latency_ms": __import__("sqlalchemy").func.max(table.c.max_latency_ms, elapsed_ms),
+                    "max_latency_ms": case((table.c.max_latency_ms < elapsed_ms, elapsed_ms), else_=table.c.max_latency_ms),
                     bucket: getattr(table.c, bucket) + 1,
                 },
             )
