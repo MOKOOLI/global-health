@@ -157,6 +157,60 @@ def source_readiness(slug: str, db: Session = Depends(get_db)):
 
 
 
+@router.get("/{slug}/sources/alerts")
+def source_alerts(slug: str, db: Session = Depends(get_db)):
+    """Read-only, deterministic operational alerts derived from current checks and saved snapshots."""
+    import hashlib
+
+    loaded = _loaded(db, slug)
+    monitoring_data = SV.source_monitoring(loaded)
+    history_data = source_history(slug, 20, db)
+    alerts = []
+
+    def add_alert(source_code: str, source_name: str, code: str, severity: str,
+                  message: str, evidence: dict, observed_at: str):
+        stable = hashlib.sha256(
+            f"{slug}:{source_code}:{code}:{observed_at}".encode("utf-8")
+        ).hexdigest()[:16]
+        alerts.append(dict(alert_id=stable, source_code=source_code, source_name=source_name,
+            code=code, severity=severity, status="active", message=message,
+            observed_at=observed_at, evidence=evidence))
+
+    for source in monitoring_data["sources"]:
+        for flag in source["flags"]:
+            add_alert(source["code"], source["name"], flag["code"], flag["severity"],
+                flag["message"], {"countries": source["countries"], "completeness": source["completeness"],
+                "freshness_band": source["freshness_band"]}, monitoring_data["as_of"])
+
+    for source in history_data["sources"]:
+        if not source["has_baseline"] or not source["snapshots"]:
+            continue
+        latest = source["snapshots"][0]
+        for change in source["changes"]:
+            code = change["code"]
+            if code == "country_coverage_change" and (change.get("delta") or 0) < 0:
+                message = "Observed country coverage decreased compared with the previous successful snapshot."
+            elif code == "completeness_change" and (change.get("delta") or 0) < 0:
+                message = "Observed weekly-point completeness decreased compared with the previous successful snapshot."
+            elif code == "source_metadata_changed":
+                message = "Source URL, licence, citation or identity metadata changed since the previous snapshot."
+            else:
+                continue
+            add_alert(source["code"], source["name"], code, change["severity"], message,
+                {"delta": change.get("delta"), "countries": latest["countries"],
+                 "completeness": latest["completeness"], "latest_observation": latest["latest_observation"]},
+                latest["captured_at"])
+
+    alerts.sort(key=lambda item: (item["severity"] != "warning", item["observed_at"]))
+    return dict(disease=slug, scope="read_only_operational_alerts",
+        note=("Alerts are deterministic, read-only signals derived from the current source snapshot and persisted ETL comparisons. "
+              "They are not outbreak alerts, scientific validity assessments, or proof of source failure. "
+              "Acknowledgement and notification delivery are not implemented."),
+        active_count=len(alerts), alerts=alerts)
+
+
+
+
 @router.get("/{slug}/sources/history")
 def source_history(slug: str, limit: int = 20, db: Session = Depends(get_db)):
     """Compare persisted source snapshots; synthetic sources are intentionally omitted."""
