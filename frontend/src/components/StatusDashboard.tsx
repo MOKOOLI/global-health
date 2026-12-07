@@ -12,8 +12,8 @@ type PerformanceResponse = {
 };
 type FreshnessResponse = {
   checked_at: string;
-  summary: { indicators: number; fresh: number; aging: number; stale: number; unknown: number };
-  indicators: { source_code: string; source_name: string; indicator_code: string; indicator_name: string; last_retrieved_at: string | null; retrieval_age_days: number | null; retrieval_status: "fresh" | "aging" | "stale" | "unknown"; latest_data_year: number; observation_count: number }[];
+  summary: { indicators: number; fresh: number; aging: number; stale: number; unknown: number; on_schedule: number; overdue: number; late: number; unconfigured: number };
+  indicators: { source_code: string; source_name: string; indicator_code: string; indicator_name: string; last_retrieved_at: string | null; retrieval_age_days: number | null; retrieval_status: "fresh" | "aging" | "stale" | "unknown"; cadence: { label: string | null; expected_interval_days: number | null; grace_days: number; status: "on_schedule" | "overdue" | "late" | "unconfigured"; reference_url: string | null }; latest_data_year: number; observation_count: number }[];
   methodology: string;
 };
 type StatusResponse = {
@@ -151,20 +151,24 @@ export default function StatusDashboard() {
       </section>
       <section className="status-data-card status-performance-card">
         <h2>{fa ? "تازگی داده‌های منابع" : "Source data freshness"}</h2>
-        <p className="muted small">{fa ? "زمان دریافت داده از منبع، جدا از سالی که داده به آن مربوط است، ارزیابی می‌شود. داده‌های مصنوعی در این گزارش نیستند." : "Ingestion recency is assessed separately from the year represented by the observation. Synthetic data is excluded."}</p>
+        <p className="muted small">{fa ? "زمان دریافت داده از منبع، جدا از سالی که داده به آن مربوط است، ارزیابی می‌شود. داده‌های مصنوعی در این گزارش نیستند." : "Ingestion recency is assessed separately from the year represented by the observation. Synthetic data is excluded. Cadence status is shown only when a source schedule has been configured."}</p>
         {freshness ? <>
           <div className="status-metrics">
             <div><small>{fa ? "شاخص‌ها" : "Indicators"}</small><strong>{freshness.summary.indicators}</strong></div>
             <div><small>{fa ? "تازه · تا ۳۰ روز" : "Fresh · ≤30 days"}</small><strong>{freshness.summary.fresh}</strong></div>
             <div><small>{fa ? "در حال کهنگی" : "Aging"}</small><strong>{freshness.summary.aging}</strong></div>
             <div><small>{fa ? "قدیمی · بیش از ۹۰ روز" : "Stale · >90 days"}</small><strong>{freshness.summary.stale}</strong></div>
+            <div><small>{fa ? "طبق برنامه" : "On schedule"}</small><strong>{freshness.summary.on_schedule}</strong></div>
+            <div><small>{fa ? "عقب‌افتاده" : "Overdue"}</small><strong>{freshness.summary.overdue}</strong></div>
+            <div><small>{fa ? "با تأخیر زیاد" : "Late"}</small><strong>{freshness.summary.late}</strong></div>
+            <div><small>{fa ? "برنامه تعریف‌نشده" : "Unconfigured"}</small><strong>{freshness.summary.unconfigured}</strong></div>
           </div>
           <div className="status-slowest-list">
             <h3>{fa ? "آخرین شاخص‌های به‌روزشده" : "Recently ingested indicators"}</h3>
             {freshness.indicators.slice().sort((a, b) => (a.retrieval_age_days ?? 999999) - (b.retrieval_age_days ?? 999999)).slice(0, 6).map((item) =>
               <div className="status-slowest-row" key={item.indicator_code}>
                 <code>{item.indicator_name} · {item.source_name}</code>
-                <span>{item.retrieval_age_days === null ? (fa ? "زمان دریافت نامشخص" : "Retrieval time unknown") : item.retrieval_age_days + (fa ? " روز قبل" : " days ago")} · {fa ? "آخرین سال داده" : "latest data year"}: {item.latest_data_year}</span>
+                <span>{item.retrieval_age_days === null ? (fa ? "زمان دریافت نامشخص" : "Retrieval time unknown") : item.retrieval_age_days + (fa ? " روز قبل" : " days ago")} · {fa ? "آخرین سال داده" : "latest data year"}: {item.latest_data_year} · {fa ? "تناوب" : "cadence"}: {item.cadence.expected_interval_days === null ? (fa ? "تعریف‌نشده" : "not configured") : `${item.cadence.expected_interval_days} ${fa ? "روز" : "days"}`} · {item.cadence.status}</span>
               </div>
             )}
             {freshness.indicators.length === 0 && <p className="muted small">{fa ? "هنوز داده واقعی منبعی برای ارزیابی وجود ندارد." : "No non-synthetic source observations are available to assess yet."}</p>}
