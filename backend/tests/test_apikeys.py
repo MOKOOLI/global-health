@@ -97,3 +97,55 @@ def test_private_usage_dashboard_is_scoped_to_api_key(client):
     body_b = usage_b.json()
     assert body_b["key"]["tier"] == "academic"
     assert body_b["totals"]["requests"] == 0
+
+
+def test_research_access_application_and_admin_review(client, monkeypatch):
+    from app.config import settings
+    from app.models import ApiAccessRequest
+
+    payload = {
+        "name": "Researcher Example",
+        "email": "Researcher@University.edu",
+        "institution": "Example University",
+        "research_area": "Global health data science",
+        "purpose": "We are evaluating cross-country health indicators for a peer-reviewed academic study.",
+        "expected_volume": "moderate",
+        "website": "",
+    }
+    submitted = client.post("/api/developer/access-requests", json=payload)
+    assert submitted.status_code == 201
+    assert submitted.json()["status"] == "pending"
+    assert client.post("/api/developer/access-requests", json=payload).status_code == 409
+    assert client.get("/api/developer/access-requests").status_code == 503
+    monkeypatch.setattr(settings, "api_access_admin_key", "test-admin-secret")
+    assert client.get("/api/developer/access-requests", headers={"X-API-Access-Admin-Key": "wrong"}).status_code == 403
+    queue = client.get("/api/developer/access-requests", headers={"X-API-Access-Admin-Key": "test-admin-secret"})
+    assert queue.status_code == 200 and len(queue.json()["items"]) == 1
+    request_id = submitted.json()["id"]
+    reviewed = client.patch(
+        f"/api/developer/access-requests/{request_id}",
+        json={"status": "approved", "admin_note": "Academic use approved; issue key manually."},
+        headers={"X-API-Access-Admin-Key": "test-admin-secret"},
+    )
+    assert reviewed.status_code == 200 and reviewed.json()["status"] == "approved"
+    assert client.get("/api/developer/access-requests", headers={"X-API-Access-Admin-Key": "test-admin-secret"}).json()["items"][0]["status"] == "approved"
+    with SessionLocal() as db:
+        row = db.get(ApiAccessRequest, request_id)
+        assert row.email == "researcher@university.edu"
+        assert row.admin_note == "Academic use approved; issue key manually."
+
+
+def test_research_access_validates_payload_and_honeypot(client):
+    invalid = client.post("/api/developer/access-requests", json={
+        "name": "A", "email": "bad", "institution": "U", "research_area": "X",
+        "purpose": "too short",
+    })
+    assert invalid.status_code == 422
+    bot = client.post("/api/developer/access-requests", json={
+        "name": "Researcher Example", "email": "bot@example.org",
+        "institution": "Example Institute", "research_area": "Public health",
+        "purpose": "This is a sufficiently detailed research purpose for validation.",
+        "website": "https://spam.example",
+    })
+    assert bot.status_code == 201
+    assert bot.json()["status"] == "received"
