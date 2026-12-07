@@ -22,6 +22,7 @@ export default function Surveillance() {
   const [iso, setIso] = useState<string | null>(null);
   const sourceProfiles = useApi<SourceProfilesResp>(slug ? `/surveillance/${slug}/sources` : null);
   const sourceMonitoring = useApi<SourceMonitoringResp>(slug ? `/surveillance/${slug}/monitoring` : null);
+  const sourceHistory = useApi<SourceHistoryResp>(slug ? `/surveillance/${slug}/sources/history` : null);
 
   useEffect(() => {
     if (slug || !diseases.data?.length) return;
@@ -154,6 +155,48 @@ export default function Surveillance() {
             {L === "fa" ? "منابع آزمایشی کنار گذاشته‌شده: " : "Synthetic sources excluded: "}
             {num(sourceMonitoring.data.excluded_synthetic_sources, 0)}
           </p>
+        </section>
+      )}
+
+
+      {sourceHistory.data && (
+        <section className="source-history" aria-labelledby="source-history-title">
+          <div className="source-monitoring-head">
+            <h2 id="source-history-title">{L === "fa" ? "تاریخچه تغییرات منابع" : "Source change history"}</h2>
+            <span className="small muted">{L === "fa" ? "بر پایه ثبت‌های ETL" : "Based on ETL snapshots"}</span>
+          </div>
+          <p className="small muted">{L === "fa"
+            ? "مقایسه دو ثبت موفق اخیر برای هر منبع؛ افت پوشش یا تغییر فراداده به‌عنوان سیگنال عملیاتی نمایش داده می‌شود، نه قضاوت علمی."
+            : sourceHistory.data.note}</p>
+          {sourceHistory.data.sources.length ? (
+            <div className="source-history-list">
+              {sourceHistory.data.sources.map((source) => (
+                <article className="source-history-row" key={source.code}>
+                  <strong>{source.name}</strong>
+                  <span className="small muted">{source.has_baseline
+                    ? (L === "fa" ? `${source.snapshots.length} ثبت تاریخی` : `${source.snapshots.length} snapshots`)
+                    : (L === "fa" ? "در انتظار ثبت بعدی برای مقایسه" : "Waiting for next snapshot to compare")}</span>
+                  <div className="source-history-metrics">
+                    {source.snapshots.slice(0, 2).map((snapshot) => (
+                      <span key={snapshot.captured_at}>
+                        {new Date(snapshot.captured_at).toLocaleString(L === "fa" ? "fa-IR" : "en-GB")} ·
+                        {L === "fa" ? " کشور: " : " countries: "}{num(snapshot.countries, 0)} ·
+                        {L === "fa" ? " تکمیل: " : " completeness: "}
+                        {snapshot.completeness == null ? "–" : `${num(snapshot.completeness * 100, 0)}%`}
+                      </span>
+                    ))}
+                  </div>
+                  {source.changes.length ? source.changes.map((change) => (
+                    <span className={`monitor-state state-${change.severity}`} key={change.code}>
+                      {L === "fa"
+                        ? ({ country_coverage_change: `تغییر پوشش کشورها: ${change.delta ?? 0}`, completeness_change: `تغییر کامل‌بودن: ${num((change.delta ?? 0) * 100, 1)} واحد درصد`, source_metadata_changed: "فراداده منبع تغییر کرده است" } as Record<string, string>)[change.code] ?? change.code
+                        : ({ country_coverage_change: `Country coverage change: ${change.delta ?? 0}`, completeness_change: `Completeness change: ${num((change.delta ?? 0) * 100, 1)} percentage points`, source_metadata_changed: "Source metadata changed" } as Record<string, string>)[change.code] ?? change.code}
+                    </span>
+                  )) : <span className="small muted">{L === "fa" ? "تغییر معناداری بین دو ثبت اخیر دیده نشد." : "No material change detected between the two latest snapshots."}</span>}
+                </article>
+              ))}
+            </div>
+          ) : <p className="small muted">{L === "fa" ? "هنوز ثبت تاریخی برای منابع واقعی موجود نیست؛ پس از اجرای ETL ثبت می‌شود." : "No real-source snapshots yet. A snapshot is recorded after the next ETL load."}</p>}
         </section>
       )}
 
