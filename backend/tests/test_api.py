@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import Indicator, Observation  # noqa: E402
+from app.models import Country, Indicator, Observation, Source  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 from etl.demo import load_demo  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
@@ -40,6 +40,41 @@ def test_public_status_reports_api_database_and_data_catalogue(client):
     assert body["uptime_seconds"] >= 0
     assert "does not probe upstream data providers" in body["scope_note"]
 
+
+
+def test_data_freshness_separates_retrieval_age_from_data_year_and_excludes_synthetic(client):
+    from datetime import datetime, timedelta
+
+    with SessionLocal() as db:
+        country = db.scalar(select(Country))
+        source = Source(
+            code="freshness-test-source", name="Freshness test source",
+            url="https://example.org", is_synthetic=False,
+        )
+        db.add(source)
+        db.flush()
+        indicator = Indicator(
+            code="freshness-test-indicator", source_id=source.id,
+            measure="incidence", unit="per_100k", name_en="Freshness test indicator",
+        )
+        db.add(indicator)
+        db.flush()
+        db.add(Observation(
+            country_iso3=country.iso3, indicator_id=indicator.id,
+            year=2018, sex="ALL", age_group="ALL", value=1.0,
+            data_quality="reported", retrieved_at=datetime.utcnow() - timedelta(days=5),
+        ))
+        db.commit()
+
+    response = client.get("/api/data-freshness")
+    assert response.status_code == 200
+    body = response.json()
+    item = next(x for x in body["indicators"] if x["indicator_code"] == "freshness-test-indicator")
+    assert item["retrieval_status"] == "fresh"
+    assert item["latest_data_year"] == 2018
+    assert item["retrieval_age_days"] >= 4
+    assert not any(x["indicator_code"] == "demo-tuberculosis-incidence" for x in body["indicators"])
+    assert "observation year" in body["methodology"]
 
 def test_meta_flags_synthetic(client):
     m = client.get("/api/meta").json()
