@@ -81,6 +81,7 @@ class SeriesData:
     smoothed: bool = False   # batch reporting detected: analysis uses a trailing 4-week mean
     raw: np.ndarray | None = None
     cache: dict = field(default_factory=dict)  # index -> Assessment
+    source_is_synthetic: bool = False
 
 
 @dataclass
@@ -135,7 +136,8 @@ def load_disease(db: Session, disease: Disease) -> Loaded | None:
         if cur is None or dates[-1] > cur[0]:
             best[c.iso3] = (dates[-1], SeriesData(
                 c.iso3, c.name_en, c.name_fa, c.who_region, src.code, src.name, s.metric, s.unit, s.note,
-                dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw))
+                dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw,
+                source_is_synthetic=src.is_synthetic))
     ds_start = min((v[1].dates[0] for v in best.values()), default=None)
     loaded = Loaded(disease, {k: v[1] for k, v in best.items()}, O.GENERATION_INTERVALS.get(disease.slug), ds_start)
     _CACHE[disease.id] = (sig, loaded)
@@ -185,7 +187,8 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
             last_week=a.last_week.isoformat() if a.last_week else None, last_value=a.last_value,
             expected=a.expected, upper=a.upper, ratio=a.ratio, score=a.score,
             growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,
-            source=sd.source_code, intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
+            source=sd.source_code, source_is_synthetic=sd.source_is_synthetic,
+            intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
         ))
     return out
 
@@ -339,7 +342,8 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
         ))
     return dict(
         iso3=iso3, name=(sd.name_fa or sd.name_en) if lang == "fa" else sd.name_en, metric=sd.metric, unit=sd.unit,
-        source=dict(code=sd.source_code, name=sd.source_name), note=sd.note, as_of_index=i,
+        source=dict(code=sd.source_code, name=sd.source_name, is_synthetic=sd.source_is_synthetic),
+        note=sd.note, as_of_index=i,
         as_of=sd.dates[i].isoformat(),
         assessment=dict(phase=a.phase, trend=a.trend, ratio=a.ratio, score=a.score, growth=a.growth,
                         r_estimate=a.r_estimate, baseline_method=a.baseline_method,
