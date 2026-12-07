@@ -340,6 +340,46 @@ def source_history(slug: str, limit: int = 20, db: Session = Depends(get_db)):
 
 
 
+@router.get("/{slug}/sources/observatory")
+def source_observatory(slug: str, limit: int = 20, db: Session = Depends(get_db)):
+    """Aggregate persisted source snapshots into an operational trend; synthetic sources are excluded."""
+    history = source_history(slug, min(max(limit, 2), 100), db)
+    buckets: dict[str, dict] = {}
+    for source in history["sources"]:
+        for snap in source["snapshots"]:
+            day = snap["captured_at"][:10]
+            bucket = buckets.setdefault(day, {
+                "date": day, "sources_reporting": 0, "source_country_pairs": 0,
+                "observed_points": 0, "expected_points": 0,
+                "completeness_sum": 0.0, "completeness_n": 0,
+            })
+            bucket["sources_reporting"] += 1
+            bucket["source_country_pairs"] += snap["countries"]
+            bucket["observed_points"] += snap["observed_points"]
+            bucket["expected_points"] += snap["expected_points"]
+            if snap["completeness"] is not None:
+                bucket["completeness_sum"] += snap["completeness"]
+                bucket["completeness_n"] += 1
+    timeline = []
+    for day in sorted(buckets):
+        item = buckets[day]
+        n = item.pop("completeness_n")
+        total = item.pop("completeness_sum")
+        item["mean_completeness"] = round(total / n, 4) if n else None
+        item["point_completeness"] = (
+            round(item["observed_points"] / item["expected_points"], 4)
+            if item["expected_points"] else None
+        )
+        timeline.append(item)
+    return dict(
+        disease=slug, scope="persisted_real_source_snapshots",
+        note=("Aggregates successful ETL snapshots by capture date. Source-country pairs are not unique countries; "
+              "coverage and completeness are operational observations, not scientific validity measures. "
+              "Dates without snapshots are not interpolated."),
+        snapshots=len(timeline), timeline=timeline,
+    )
+
+
 @router.get("/{slug}/series/{iso3}")
 async def series(slug: str, iso3: str, as_of: str | None = None, forecast: bool = True, lang: str = "en",
                  narrate: bool = False, db: Session = Depends(get_db)):
