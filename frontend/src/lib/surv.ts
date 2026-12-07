@@ -90,3 +90,15 @@ export const S_TXT = {
     table: "Countries (by signal strength)",
   },
 };
+
+export interface SourceProfile {
+  code: string; name: string; is_synthetic: boolean; url: string | null;
+  license: string | null; citation: string | null; countries: number;
+  observed_points: number; expected_points: number; completeness: number | null;
+  latest_observation: string | null; weeks_since_latest: number | null;
+  freshness_band: "recent" | "delayed" | "stale" | "unknown";
+  provenance_complete: boolean; profile_scope: "synthetic" | "observed";
+}
+export interface SourceProfilesResp {
+  disease: string; as_of: string; note: string; sources: SourceProfile[];
+}
