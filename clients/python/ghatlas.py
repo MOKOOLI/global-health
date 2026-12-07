@@ -77,7 +77,7 @@ class Atlas:
         with urllib.request.urlopen(req, timeout=self.timeout) as response:  # noqa: S310
             return json.loads(response.read())
 
-    def developer_usage(self) -> dict:
+    def data_freshness(self) -> dict:\n        """Return source-level ingestion recency, excluding synthetic observations."""\n        return self.json("/api/data-freshness")\n\n    def developer_usage(self) -> dict:
         """Return the rolling usage summary for this API key (key required)."""
         if not self.key:
             raise ValueError("developer_usage requires an API key")
