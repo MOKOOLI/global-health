@@ -149,6 +149,59 @@ def monitoring(slug: str, db: Session = Depends(get_db)):
     return dict(disease=slug, **SV.source_monitoring(_loaded(db, slug)))
 
 
+@router.get("/{slug}/sources/history")
+def source_history(slug: str, limit: int = 20, db: Session = Depends(get_db)):
+    """Compare persisted source snapshots; synthetic sources are intentionally omitted."""
+    from app.models import SurveillanceSourceSnapshot, Source
+
+    disease = db.scalar(select(Disease).where(Disease.slug == slug))
+    if disease is None:
+        raise HTTPException(404, f"No surveillance data for {slug!r}")
+    limit = min(max(limit, 2), 100)
+    rows = db.execute(
+        select(SurveillanceSourceSnapshot, Source)
+        .join(Source, Source.id == SurveillanceSourceSnapshot.source_id)
+        .where(SurveillanceSourceSnapshot.disease_id == disease.id,
+               SurveillanceSourceSnapshot.is_synthetic.is_(False))
+        .order_by(SurveillanceSourceSnapshot.captured_at.desc())
+    ).all()
+    grouped = {}
+    for snap, source in rows:
+        grouped.setdefault(source.code, []).append((snap, source))
+    history = []
+    for code, entries in grouped.items():
+        entries = entries[:limit]
+        newest, source = entries[0]
+        previous = entries[1][0] if len(entries) > 1 else None
+        changes = []
+        if previous is not None:
+            country_delta = newest.country_count - previous.country_count
+            if country_delta:
+                changes.append(dict(code="country_coverage_change", delta=country_delta,
+                                    severity="warning" if country_delta < 0 else "notice"))
+            if newest.completeness is not None and previous.completeness is not None:
+                delta = round(newest.completeness - previous.completeness, 4)
+                if abs(delta) >= 0.05:
+                    changes.append(dict(code="completeness_change", delta=delta,
+                                        severity="warning" if delta < 0 else "notice"))
+            if newest.metadata_fingerprint != previous.metadata_fingerprint:
+                changes.append(dict(code="source_metadata_changed", severity="notice"))
+        history.append(dict(
+            code=code, name=source.name, snapshots=[
+                dict(captured_at=s.captured_at.isoformat(), countries=s.country_count,
+                     observed_points=s.observed_points, expected_points=s.expected_points,
+                     completeness=s.completeness,
+                     latest_observation=s.latest_observation.isoformat() if s.latest_observation else None)
+                for s, _ in entries
+            ], changes=changes, has_baseline=previous is not None,
+        ))
+    return dict(disease=slug, scope="persisted_snapshots",
+                note="Changes compare the two most recent successful ETL snapshots; they are operational signals, not scientific validity or outbreak alerts.",
+                sources=history)
+
+
+
+
 @router.get("/{slug}/series/{iso3}")
 async def series(slug: str, iso3: str, as_of: str | None = None, forecast: bool = True, lang: str = "en",
                  narrate: bool = False, db: Session = Depends(get_db)):
