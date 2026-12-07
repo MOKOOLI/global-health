@@ -172,7 +172,6 @@ export default function Header() {
                   type="button"
                   className={active ? "nav-trigger is-active" : "nav-trigger"}
                   key={group.id}
-                  aria-haspopup="true"
                   aria-expanded={expanded}
                   aria-controls="primary-nav-panel"
                   onPointerEnter={(event) => {
@@ -186,11 +185,10 @@ export default function Header() {
             })}
           </div>
           {openGroup && (
-            <div className="nav-panel nav-mega-panel" id="primary-nav-panel" role="menu" aria-label={groups.find((g) => g.id === openGroup)?.label}>
+            <div className="nav-panel nav-mega-panel" id="primary-nav-panel" aria-label={groups.find((g) => g.id === openGroup)?.label}>
               {groups.find((g) => g.id === openGroup)?.items.map((item) => (
                 <Link
                   key={item.href}
-                  role="menuitem"
                   href={`/${locale}/${item.href}`}
                   onClick={() => setOpenGroup(null)}
                   aria-current={isActive(item.href) ? "page" : undefined}
