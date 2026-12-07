@@ -352,6 +352,18 @@ export default function Surveillance() {
                 <p className="muted small">{T.sourceData}: {series.data.source.code}</p>
               )}
               <p><b>{phaseName(series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
+              <div className="source-profile" role="note" style={{ margin: "12px 0" }}>
+                <strong>{T.reportQuality}</strong>
+                <span className="small muted">
+                  {series.data.assessment.reporting_quality.band === "adequate" ? T.adequate
+                    : series.data.assessment.reporting_quality.band === "limited" ? T.limited
+                    : series.data.assessment.reporting_quality.band === "batch_reported" ? T.batchReported
+                    : T.insufficientHistory}
+                  {" · "}{num(series.data.assessment.reporting_quality.observed_weeks, 0)}/{num(series.data.assessment.reporting_quality.window_weeks, 0)} {L === "fa" ? "هفته مشاهده‌شده" : "weeks observed"}
+                  {series.data.assessment.reporting_quality.completeness == null ? "" : ` · ${num(series.data.assessment.reporting_quality.completeness * 100, 0)}%`}
+                </span>
+                <span className="small muted">{series.data.assessment.reporting_quality.note}</span>
+              </div>
               <SurvChart points={series.data.points} upto={series.data.as_of} forecast={series.data.forecast}
                 labels={{ observed: T.observed, expected: T.expected, upper: T.upper, forecast: T.forecast }} />
               {series.data.forecast && (
@@ -376,7 +388,7 @@ export default function Surveillance() {
           <h2>{T.table}</h2>
           <div className="table-scroll">
             <table className="data">
-              <thead><tr><th>{T.countries}</th><th>{T.phase}</th><th>{T.trend}</th><th>{T.ratio}</th><th>{T.last}</th></tr></thead>
+              <thead><tr><th>{T.countries}</th><th>{T.phase}</th><th>{T.trend}</th><th>{T.ratio}</th><th>{T.reportQuality}</th><th>{T.last}</th></tr></thead>
               <tbody>
                 {st.rows.filter((r) => r.phase !== "no_data" || r.intro).slice(0, 60).map((r) => (
                   <tr key={r.iso3} onClick={() => setIso(r.iso3)} className={r.iso3 === iso ? "sel" : ""}>
@@ -384,7 +396,7 @@ export default function Surveillance() {
                     <td><i className="dot" style={{ background: PHASE_COLOR[r.stale ? "no_data" : r.phase] }} />{r.stale ? phaseName("no_data") : phaseName(r.phase)}</td>
                     <td>{trendName(r.trend)}</td>
                     <td>{r.ratio == null ? "–" : `${fmtN(r.ratio)}×`}</td>
-                    <td>{r.last_week}</td>
+                    <td><span className="small">{r.reporting_quality.band === "adequate" ? T.adequate : r.reporting_quality.band === "limited" ? T.limited : r.reporting_quality.band === "batch_reported" ? T.batchReported : T.insufficientHistory}</span><br/><span className="small muted">{r.reporting_quality.completeness == null ? "–" : `${num(r.reporting_quality.completeness * 100, 0)}%`}</span></td><td>{r.last_week}</td>
                   </tr>
                 ))}
               </tbody>
