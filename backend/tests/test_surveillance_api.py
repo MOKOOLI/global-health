@@ -92,7 +92,11 @@ def test_source_profiles_are_transparent_and_exclude_synthetic_from_live_label(c
     profile = next(x for x in payload["sources"] if x["code"] == "TEST")
     assert profile["countries"] >= 4
     assert profile["is_synthetic"] is False
-    assert profile["completeness"] is not None
+    assert "completeness" in profile
+    if profile["expected_points"] > 0:
+        assert 0 <= profile["completeness"] <= 1
+    else:
+        assert profile["completeness"] is None
     assert profile["provenance_complete"] is False  # test fixture has no verified source citation
     assert profile["freshness_band"] in ("recent", "delayed", "stale", "unknown")
 
