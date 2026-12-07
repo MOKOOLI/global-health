@@ -107,6 +107,50 @@ export default function ComparePage() {
     return latest.length > 1 ? Math.max(...latest) - Math.min(...latest) : 0;
   }, [summaries]);
 
+  // A transparent screening profile, not a claim that source methodologies are identical.
+  const comparisonAudit = useMemo(() => {
+    const covered = summaries.filter(item => item.points.length > 0).length;
+    const qualities = [...new Set(matchedValues.map(item => item.quality).filter(Boolean))];
+    const sharedYearCoverage = matchedValues.length;
+    const issues: string[] = [];
+    if (covered < isos.length) {
+      issues.push(fa
+        ? `${isos.length - covered} کشور در بازه انتخابی داده ندارند.`
+        : `${isos.length - covered} selected countries have no observations in this window.`);
+    }
+    if (matchedYear === null || sharedYearCoverage < 2) {
+      issues.push(fa
+        ? "سال مشاهده مشترک برای دست‌کم دو کشور پیدا نشد."
+        : "No shared observation year was found for at least two countries.");
+    } else if (sharedYearCoverage < isos.length) {
+      issues.push(fa
+        ? "مقایسه سال مشترک فقط برای کشورهای دارای داده انجام می‌شود."
+        : "The matched-year snapshot includes only countries with data for that year.");
+    }
+    if (latestYearGap > 0) {
+      issues.push(fa
+        ? `آخرین سال داده کشورها تا ${latestYearGap} سال اختلاف دارد.`
+        : `Latest available years differ by up to ${latestYearGap} year(s).`);
+    }
+    if (qualities.length > 1) {
+      issues.push(fa
+        ? "برچسب کیفیت داده بین کشورها یکسان نیست."
+        : "Data-quality labels differ across countries.");
+    }
+    if (ageGroup !== "ASR") {
+      issues.push(fa
+        ? "گروه انتخابی ASR نیست؛ تفاوت ساختار سنی جمعیت می‌تواند بر مقایسه اثر بگذارد."
+        : "The selected stratum is not ASR; population age structures may affect comparisons.");
+    }
+    return {
+      covered,
+      qualities,
+      sharedYearCoverage,
+      issues,
+      aligned: matchedYear !== null && sharedYearCoverage === isos.length && latestYearGap === 0 && qualities.length <= 1,
+    };
+  }, [summaries, matchedValues, matchedYear, isos.length, latestYearGap, ageGroup, fa]);
+
   const addCountry = (iso: string) => {
     if (!iso) return;
     setIsos(current => current.includes(iso) || current.length >= 8 ? current : [...current, iso]);
@@ -195,6 +239,31 @@ export default function ComparePage() {
             <article className="card"><h3>{fa ? "کل نقاط داده" : "Data points"}</h3><strong>{num(summaries.reduce((n,s) => n+s.points.length,0),0)}</strong></article>
             <article className="card"><h3>{fa ? "بازه سالی" : "Year coverage"}</h3><strong>{years.length ? `${num(Math.min(...years),0)}–${num(Math.max(...years),0)}` : "—"}</strong></article>
             <article className="card"><h3>{fa ? "واحد شاخص" : "Indicator unit"}</h3><strong>{unitLabel || trend.data.indicator.unit}</strong></article>
+          </section>
+
+          <section className="card" style={{marginTop:20}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+              <div>
+                <h2>{fa ? "ارزیابی اولیه قابلیت مقایسه" : "Comparability screening"}</h2>
+                <p className="muted small">{fa
+                  ? "این بررسی برای هشدار درباره ناهم‌ترازی داده‌هاست و جایگزین بررسی روش‌شناسی منابع نیست."
+                  : "A screening aid for data alignment; it does not replace source-methodology review."}</p>
+              </div>
+              <strong>{comparisonAudit.aligned
+                ? (fa ? "هم‌ترازی بهتر" : "Better aligned")
+                : (fa ? "نیازمند احتیاط" : "Use with caution")}</strong>
+            </div>
+            <div className="grid-cards">
+              <article className="card"><h3>{fa ? "پوشش کشورها" : "Country coverage"}</h3><strong>{num(comparisonAudit.covered,0)} / {num(isos.length,0)}</strong></article>
+              <article className="card"><h3>{fa ? "سال مشترک" : "Shared year"}</h3><strong>{matchedYear === null ? "—" : num(matchedYear,0)}</strong></article>
+              <article className="card"><h3>{fa ? "گروه سنی" : "Age stratum"}</h3><strong>{ageGroup === "ASR" ? "ASR" : ageGroup}</strong></article>
+              <article className="card"><h3>{fa ? "برچسب‌های کیفیت" : "Quality labels"}</h3><strong>{num(comparisonAudit.qualities.length,0)}</strong></article>
+            </div>
+            {comparisonAudit.issues.length > 0 ? (
+              <ul className="muted small">{comparisonAudit.issues.map((issue,index) => <li key={index}>{issue}</li>)}</ul>
+            ) : <p className="muted small">{fa
+              ? "در این غربالگری، اختلاف آشکار در پوشش، سال و برچسب کیفیت مشاهده نشد؛ همسانی روش‌شناسی همچنان باید در منابع بررسی شود."
+              : "No obvious mismatch in coverage, year or quality labels was detected by this screen; methodological equivalence still needs source-level review."}</p>}
           </section>
 
           <section className="card" style={{marginTop:20}}>
