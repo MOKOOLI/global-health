@@ -103,3 +103,9 @@ class Atlas:
             "research_area": research_area, "purpose": purpose,
             "expected_volume": expected_volume,
         })
+
+    def concordance_candidates(self, country: str | None = None, limit: int = 10000) -> dict:
+        """Discover possible cross-source alignments; results require curator review."""
+        if not 100 <= limit <= 20000:
+            raise ValueError("limit must be between 100 and 20000")
+        return self.json("/api/concordance/candidates", country=country, limit=limit)
