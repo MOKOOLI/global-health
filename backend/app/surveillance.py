@@ -214,6 +214,11 @@ def reporting_quality(sd: SeriesData, index: int, window: int = 8) -> dict:
             if band == "batch_reported" else
             "Reporting completeness is a data-availability indicator, not a measure of epidemiological risk."
         ),
+        note_fa=(
+            "الگوی گزارش‌دهی دسته‌ای شناسایی شد؛ کامل‌بودن هفتگی به‌عنوان داده مفقود تفسیر نمی‌شود."
+            if band == "batch_reported" else
+            "کامل‌بودن گزارش‌دهی شاخص دسترس‌پذیری داده است، نه معیار خطر اپیدمیولوژیک."
+        ),
     )
 
 def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
