@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from time import monotonic
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -115,33 +117,33 @@ async def api_performance_metrics(request: Request, call_next):
     route = (getattr(route_obj, "path", None) or "unmatched")[:180]
     method = request.method[:8]
     today = datetime.utcnow().date()
+    bucket = "le_100_ms" if elapsed_ms <= 100 else "le_300_ms" if elapsed_ms <= 300 else "le_1000_ms" if elapsed_ms <= 1000 else "gt_1000_ms"
     try:
         with SessionLocal() as db:
-            row = db.scalar(select(ApiPerformanceDaily).where(
-                ApiPerformanceDaily.route == route,
-                ApiPerformanceDaily.method == method,
-                ApiPerformanceDaily.usage_date == today,
-            ))
-            if row is None:
-                row = ApiPerformanceDaily(
-                    route=route, method=method, usage_date=today,
-                    request_count=0, server_error_count=0, total_latency_ms=0,
-                    max_latency_ms=0, le_100_ms=0, le_300_ms=0,
-                    le_1000_ms=0, gt_1000_ms=0,
-                )
-                db.add(row)
-            row.request_count += 1
-            row.server_error_count += int(response.status_code >= 500)
-            row.total_latency_ms += elapsed_ms
-            row.max_latency_ms = max(row.max_latency_ms, elapsed_ms)
-            if elapsed_ms <= 100:
-                row.le_100_ms += 1
-            elif elapsed_ms <= 300:
-                row.le_300_ms += 1
-            elif elapsed_ms <= 1000:
-                row.le_1000_ms += 1
-            else:
-                row.gt_1000_ms += 1
+            values = {
+                "route": route, "method": method, "usage_date": today,
+                "request_count": 1,
+                "server_error_count": int(response.status_code >= 500),
+                "total_latency_ms": elapsed_ms, "max_latency_ms": elapsed_ms,
+                "le_100_ms": int(bucket == "le_100_ms"),
+                "le_300_ms": int(bucket == "le_300_ms"),
+                "le_1000_ms": int(bucket == "le_1000_ms"),
+                "gt_1000_ms": int(bucket == "gt_1000_ms"),
+            }
+            dialect = db.get_bind().dialect.name
+            insert_stmt = pg_insert(ApiPerformanceDaily) if dialect == "postgresql" else sqlite_insert(ApiPerformanceDaily)
+            table = ApiPerformanceDaily.__table__
+            stmt = insert_stmt.values(**values).on_conflict_do_update(
+                index_elements=["route", "method", "usage_date"],
+                set_={
+                    "request_count": table.c.request_count + 1,
+                    "server_error_count": table.c.server_error_count + values["server_error_count"],
+                    "total_latency_ms": table.c.total_latency_ms + elapsed_ms,
+                    "max_latency_ms": __import__("sqlalchemy").func.max(table.c.max_latency_ms, elapsed_ms),
+                    bucket: getattr(table.c, bucket) + 1,
+                },
+            )
+            db.execute(stmt)
             db.commit()
     except Exception:  # noqa: BLE001
         import logging
@@ -177,7 +179,7 @@ def api_performance(days: int = 7):
             item[field] += getattr(row, field)
     endpoints = []
     total_requests = total_errors = 0
-    weighted_latency = 0.0
+    total_latency = 0.0
     for item in grouped.values():
         n = item["requests"]
         item["average_latency_ms"] = round(item["total_latency_ms"] / n, 2) if n else 0
@@ -197,7 +199,7 @@ def api_performance(days: int = 7):
         endpoints.append(item)
         total_requests += n
         total_errors += item["server_errors"]
-        weighted_latency += n * item["average_latency_ms"]
+        total_latency += item["total_latency_ms"]
     endpoints.sort(key=lambda x: (x["average_latency_ms"], x["requests"]), reverse=True)
     return {
         "period_days": days,
@@ -205,7 +207,7 @@ def api_performance(days: int = 7):
             "requests": total_requests,
             "server_errors": total_errors,
             "error_rate_percent": round(100 * total_errors / total_requests, 2) if total_requests else 0,
-            "average_latency_ms": round(weighted_latency / total_requests, 2) if total_requests else 0,
+            "average_latency_ms": round(total_latency / total_requests, 2) if total_requests else 0,
         },
         "endpoints": endpoints[:30],
         "methodology": "Daily aggregates by HTTP route template and method. p95 is a coarse bucket estimate (100/300/1000 ms), not an exact percentile. 5xx responses are counted as server errors. No IP addresses, query strings, request bodies or API keys are stored.",
