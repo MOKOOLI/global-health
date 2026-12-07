@@ -35,6 +35,7 @@ def test_batch_reported_series_is_not_penalized_as_weekly_missingness():
     result = reporting_quality(series([0, 0, 0, 50, 0, 0, 0, 60], smoothed=True), 7)
     assert result["band"] == "batch_reported"
     assert "Batch reporting detected" in result["note"]
+    assert "گزارش‌دهی دسته‌ای" in result["note_fa"]
 
 
 def test_short_history_is_not_mislabelled_as_adequate():
