@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+from collections import defaultdict
 from time import monotonic
 from datetime import date, datetime
 
@@ -168,6 +169,93 @@ def data_freshness(db: Session = Depends(get_db)):
         "methodology": "Retrieval freshness is based on retrieved_at, not observation year. Cadence status is calculated only when a curator has configured an expected interval and grace period for the source. It is not inferred from sparse historical records. Synthetic sources are excluded.",
         "cadence_methodology": "on_schedule: retrieval age <= expected interval + grace; overdue: <= 2 * expected interval + grace; late: beyond that; unconfigured: no curator-defined schedule.",
         "default_cadence": None,
+    }
+
+
+@router.get("/data-quality")
+def data_quality(
+    limit: int = Query(50000, ge=1000, le=100000),
+    db: Session = Depends(get_db),
+):
+    """Non-destructive screening for domain violations, invalid bounds and extreme series values."""
+    total = db.scalar(
+        select(func.count(Observation.id))
+        .join(Indicator, Indicator.id == Observation.indicator_id)
+        .join(Source, Source.id == Indicator.source_id)
+        .where(Source.is_synthetic.is_(False))
+    ) or 0
+    rows = db.execute(
+        select(
+            Observation.id, Observation.country_iso3, Observation.indicator_id,
+            Observation.year, Observation.value, Observation.low, Observation.high,
+            Observation.sex, Observation.age_group, Indicator.code.label("indicator_code"),
+            Indicator.name_en.label("indicator_name"), Indicator.unit,
+            Source.code.label("source_code"), Source.name.label("source_name"),
+        )
+        .join(Indicator, Indicator.id == Observation.indicator_id)
+        .join(Source, Source.id == Indicator.source_id)
+        .where(Source.is_synthetic.is_(False))
+        .order_by(Observation.id)
+        .limit(limit)
+    ).all()
+
+    issues = []
+    grouped = defaultdict(list)
+    counts = {
+        "negative_value": 0, "percentage_out_of_range": 0,
+        "invalid_interval": 0, "value_outside_interval": 0, "statistical_outlier": 0,
+    }
+    nonnegative_units = {"per_100k", "per_1000", "per_100k_births", "per_1000_births", "count", "percent", "years"}
+    for row in rows:
+        identity = {
+            "observation_id": row.id, "country_iso3": row.country_iso3,
+            "indicator_code": row.indicator_code, "year": row.year,
+            "source_code": row.source_code,
+        }
+        def flag(kind: str, detail: str):
+            counts[kind] += 1
+            if len(issues) < 100:
+                issues.append({**identity, "type": kind, "detail": detail})
+        if row.unit in nonnegative_units and row.value < 0:
+            flag("negative_value", "A non-negative measure contains a value below zero.")
+        if row.unit == "percent" and not 0 <= row.value <= 100:
+            flag("percentage_out_of_range", "Percentage values must be between 0 and 100.")
+        if row.low is not None and row.high is not None:
+            if row.low > row.high:
+                flag("invalid_interval", "Lower bound exceeds upper bound.")
+            elif row.value < row.low or row.value > row.high:
+                flag("value_outside_interval", "Point estimate falls outside its supplied interval.")
+        grouped[(row.country_iso3, row.indicator_id)].append(row)
+
+    for series_rows in grouped.values():
+        if len(series_rows) < 5:
+            continue
+        values = [float(row.value) for row in series_rows]
+        q1, q3 = statistics.quantiles(values, n=4, method="inclusive")[0], statistics.quantiles(values, n=4, method="inclusive")[2]
+        spread = q3 - q1
+        if spread <= 0:
+            continue
+        lower, upper = q1 - 3 * spread, q3 + 3 * spread
+        for row in series_rows:
+            if row.value < lower or row.value > upper:
+                counts["statistical_outlier"] += 1
+                if len(issues) < 100:
+                    issues.append({
+                        "observation_id": row.id, "country_iso3": row.country_iso3,
+                        "indicator_code": row.indicator_code, "year": row.year,
+                        "source_code": row.source_code, "type": "statistical_outlier",
+                        "detail": "Extreme value relative to this country-indicator time series (3×IQR fence); review, do not auto-delete.",
+                    })
+
+    return {
+        "checked_at": datetime.utcnow().isoformat() + "Z",
+        "scope": {"non_synthetic_observations": total, "scanned_observations": len(rows),
+                  "scan_limit": limit, "truncated": total > len(rows)},
+        "summary": {"issues_by_type": counts, "total_flagged": sum(counts.values()),
+                    "issue_examples_returned": len(issues), "examples_capped_at": 100},
+        "issues": issues,
+        "methodology": "Screening is non-destructive. Domain and interval checks use declared units and supplied bounds. Statistical outliers are screened within each country-indicator series using a conservative 3×IQR fence and only when at least five observations are present. Flags require human/source review; they do not prove an observation is wrong. Synthetic sources are excluded. The scan is capped and reports truncation.",
+        "limitations": "Duplicate natural keys are prevented by the database uniqueness constraint; this endpoint does not claim to detect upstream duplicates that were rejected before ingestion. Cross-source disagreement and source-specific plausibility ranges are not inferred.",
     }
 
 
