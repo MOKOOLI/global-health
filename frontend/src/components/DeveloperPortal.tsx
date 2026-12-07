@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { api } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
+import ResearchAccessForm from "@/components/ResearchAccessForm";
 
 type DemoEndpoint = { id: string; path: string; labelEn: string; labelFa: string; descriptionEn: string; descriptionFa: string };
 
@@ -142,6 +143,8 @@ export default function DeveloperPortal() {
           <div><b>4</b><strong>{fa ? "استناد دقیق" : "Cite accurately"}</strong><p>{fa ? "فراداده و مجوز منبع اصلی را همراه داده بازنشرشده حفظ کنید." : "Preserve original-source attribution and licence metadata when redistributing."}</p></div>
         </div>
       </section>
+
+      <ResearchAccessForm />
 
       <section className="developer-note">
         <strong>{fa ? "محدودیت علمی و مجوزی" : "Scientific and licensing boundary"}</strong>
