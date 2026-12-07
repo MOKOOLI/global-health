@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta } from "@/lib/surv";
+import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta, type SourceProfilesResp } from "@/lib/surv";
 import CiteDownload from "./CiteDownload";
 import PhaseMap from "./PhaseMap";
 
@@ -17,6 +17,7 @@ export default function Surveillance() {
   const meta = useApi<SurvMeta>("/surveillance/meta");
   const diseases = useApi<SurvDisease[]>("/surveillance/diseases", { lang: locale });
   const board = useApi<BoardRow[]>("/surveillance/board", { lang: locale });
+  const sourceProfiles = useApi<SourceProfilesResp>(slug ? `/surveillance/${slug}/sources` : null);
   const [slug, setSlug] = useState<string | null>(null);
   const [week, setWeek] = useState<number | null>(null); // offset from newest, in weeks (<=0)
   const [iso, setIso] = useState<string | null>(null);
@@ -84,6 +85,41 @@ export default function Surveillance() {
       </div>
 
       {behind > 3 && !asOf && <p className="warn-box">{T.stale.replace("{n}", num(behind, 0))}</p>}
+
+      {sourceProfiles.data?.sources?.length ? (
+        <section className="source-profiles" aria-labelledby="source-profiles-title">
+          <h2 id="source-profiles-title">{L === "fa" ? "نمایه کیفیت عملیاتی منابع" : "Source data profile"}</h2>
+          <p className="small muted">
+            {L === "fa"
+              ? "این شاخص‌ها فقط تازگی، پوشش مشاهده‌شده، پیوستگی سری زمانی و کامل‌بودن اطلاعات منبع را توصیف می‌کنند؛ امتیاز اعتبار علمی نیستند."
+              : "These indicators describe freshness, observed country coverage, time-series completeness and provenance metadata; they are not a scientific validity score."}
+          </p>
+          <div className="source-profile-grid">
+            {sourceProfiles.data.sources.map((source) => (
+              <article className="source-profile" key={source.code}>
+                <div className="source-profile-head">
+                  <strong>{source.name}</strong>
+                  <span className={source.is_synthetic ? "source-tag synthetic" : "source-tag"}>
+                    {source.is_synthetic ? (L === "fa" ? "آزمایشی" : "Synthetic") : (L === "fa" ? "مشاهده‌ای" : "Observed")}
+                  </span>
+                </div>
+                <dl>
+                  <div><dt>{L === "fa" ? "کشورها" : "Countries"}</dt><dd>{num(source.countries, 0)}</dd></div>
+                  <div><dt>{L === "fa" ? "تکمیل ۲۶ هفته اخیر" : "26-week completeness"}</dt><dd>{source.completeness == null ? "–" : `${num(source.completeness * 100, 0)}%`}</dd></div>
+                  <div><dt>{L === "fa" ? "آخرین مشاهده" : "Latest observation"}</dt><dd>{source.latest_observation ?? "–"}</dd></div>
+                  <div><dt>{L === "fa" ? "تازگی" : "Freshness"}</dt><dd>{L === "fa"
+                    ? ({ recent: "تازه", delayed: "با تأخیر", stale: "قدیمی", unknown: "نامشخص" } as Record<string, string>)[source.freshness_band]
+                    : source.freshness_band}</dd></div>
+                  <div><dt>{L === "fa" ? "استناد و مجوز" : "Citation & licence"}</dt><dd>{source.provenance_complete ? (L === "fa" ? "کامل" : "Complete") : (L === "fa" ? "ناقص" : "Incomplete")}</dd></div>
+                </dl>
+                {source.url && <a href={source.url} target="_blank" rel="noreferrer">{L === "fa" ? "صفحه منبع" : "Source page"}</a>}
+                {source.license && <p className="small muted">{L === "fa" ? "مجوز" : "Licence"}: {source.license}</p>}
+                {source.citation && <p className="small muted">{source.citation}</p>}
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {pat && (
         <section className={`pattern lvl-${pat.level}`} aria-live="polite">
