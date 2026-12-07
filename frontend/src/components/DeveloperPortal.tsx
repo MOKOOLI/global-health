@@ -74,6 +74,7 @@ export default function DeveloperPortal() {
         <div className="developer-hero-actions">
           <a className="button button-primary" href="https://global-health-api.onrender.com/docs" target="_blank" rel="noreferrer">{fa ? "بازکردن مستندات تعاملی" : "Open interactive docs"} ↗</a>
           <a className="button button-secondary" href="https://github.com/MOKOOLI/global-health/blob/feat/age-standardization-controls/docs/developer-api.md" target="_blank" rel="noreferrer">{fa ? "راهنمای کامل توسعه‌دهندگان" : "Developer handbook"} ↗</a>
+          <a className="button button-secondary" href={`/${locale}/status`}>{fa ? "وضعیت زنده API" : "Live API status"} ↗</a>
         </div>
       </section>
 
