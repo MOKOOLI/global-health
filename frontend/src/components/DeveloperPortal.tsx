@@ -12,6 +12,14 @@ const endpoints: DemoEndpoint[] = [
   { id: "diseases", path: "/diseases", labelEn: "Disease catalogue", labelFa: "فهرست بیماری‌ها", descriptionEn: "Diseases with registered indicators.", descriptionFa: "بیماری‌های دارای شاخص ثبت‌شده." },
 ];
 
+type UsageResp = {
+  key: { prefix: string; tier: string; created_at: string | null; last_used_at: string | null };
+  rate_limit: { requests_per_minute: number };
+  period_days: number;
+  totals: { requests: number; successful: number; errors: number };
+  daily: Array<{ date: string; requests: number; successful: number; errors: number }>;
+};
+
 export default function DeveloperPortal() {
   const { locale } = useLocale();
   const fa = locale === "fa";
@@ -19,6 +27,11 @@ export default function DeveloperPortal() {
   const [result, setResult] = useState<unknown>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [apiKey, setApiKey] = useState("");
+  const [usage, setUsage] = useState<UsageResp | null>(null);
+  const [usageError, setUsageError] = useState("");
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [rateState, setRateState] = useState<{ limit: number; remaining: number } | null>(null);
   const endpoint = endpoints.find((item) => item.id === selected) ?? endpoints[0];
 
   async function runRequest() {
@@ -32,6 +45,21 @@ export default function DeveloperPortal() {
       setError(e instanceof Error ? e.message : (fa ? "درخواست ناموفق بود." : "Request failed."));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadUsage() {
+    if (!apiKey.trim()) return;
+    setUsageLoading(true);
+    setUsageError("");
+    setUsage(null);
+    try {
+      const data = await api<UsageResp>("/developer/usage", undefined, { "X-API-Key": apiKey.trim() }, (limit, remaining) => setRateState({ limit, remaining }));
+      setUsage(data);
+    } catch (e) {
+      setUsageError(e instanceof Error ? e.message : (fa ? "دریافت گزارش ناموفق بود." : "Could not load usage."));
+    } finally {
+      setUsageLoading(false);
     }
   }
 
@@ -70,6 +98,38 @@ export default function DeveloperPortal() {
           <p>{fa ? "برای سهمیه‌های بالاتر، کلید صادرشده را در هدر X-API-Key قرار دهید. کلید فقط یک‌بار هنگام صدور نمایش داده می‌شود." : "For higher rate limits, pass an issued key in the X-API-Key header. The secret is shown only once when created."}</p>
           <pre className="developer-code"><code>{"-H 'X-API-Key: YOUR_KEY'"}</code></pre>
         </article>
+      </section>
+
+
+      <section className="developer-card developer-usage">
+        <span className="developer-kicker">04 / API ANALYTICS</span>
+        <h2>{fa ? "داشبورد مصرف API" : "Your API usage dashboard"}</h2>
+        <p>{fa ? "کلید API صادرشده را وارد کنید تا آمار همان کلید را ببینید. کلید فقط در حافظه همین صفحه می‌ماند و ذخیره نمی‌شود." : "Enter an issued API key to view usage for that key only. It stays in this page's memory and is never saved."}</p>
+        <div className="developer-key-entry">
+          <label htmlFor="developer-api-key">{fa ? "کلید API" : "API key"}</label>
+          <input id="developer-api-key" type="password" autoComplete="off" spellCheck={false} value={apiKey} onChange={(event) => { setApiKey(event.target.value); setUsage(null); setUsageError(""); setRateState(null); }} placeholder="gha_••••••••" />
+          <button className="button button-primary" type="button" onClick={loadUsage} disabled={usageLoading || !apiKey.trim()}>{usageLoading ? (fa ? "در حال دریافت…" : "Loading…") : (fa ? "مشاهده گزارش من" : "Load my usage")}</button>
+          <button className="button button-secondary" type="button" onClick={() => { setApiKey(""); setUsage(null); setUsageError(""); setRateState(null); }}>{fa ? "پاک‌کردن کلید" : "Clear key"}</button>
+        </div>
+        {usageError && <div className="developer-error" role="alert">{usageError}</div>}
+        {usage && <>
+          <div className="developer-usage-meta"><span>{fa ? "کلید" : "Key"}: <code>{usage.key.prefix}••••</code></span><span>{fa ? "طرح" : "Tier"}: <b>{usage.key.tier}</b></span><span>{fa ? "دوره" : "Period"}: {usage.period_days} {fa ? "روز" : "days"}</span></div>
+          <div className="developer-metric-grid">
+            <div><small>{fa ? "درخواست‌های ثبت‌شده" : "Recorded requests"}</small><strong>{usage.totals.requests.toLocaleString()}</strong></div>
+            <div><small>{fa ? "موفق" : "Successful"}</small><strong>{usage.totals.successful.toLocaleString()}</strong></div>
+            <div><small>{fa ? "خطاهای HTTP" : "HTTP errors"}</small><strong>{usage.totals.errors.toLocaleString()}</strong></div>
+            <div><small>{fa ? "سقف در دقیقه" : "Per-minute limit"}</small><strong>{usage.rate_limit.requests_per_minute.toLocaleString()}</strong></div>
+            <div><small>{fa ? "باقی‌مانده در پاسخ اخیر" : "Remaining on latest response"}</small><strong>{rateState ? rateState.remaining.toLocaleString() : "—"}</strong></div>
+          </div>
+          <div className="developer-usage-table-wrap">
+            <table className="developer-usage-table">
+              <thead><tr><th>{fa ? "تاریخ" : "Date"}</th><th>{fa ? "کل درخواست" : "Requests"}</th><th>{fa ? "موفق" : "Success"}</th><th>{fa ? "خطا" : "Errors"}</th></tr></thead>
+              <tbody>{usage.daily.slice().reverse().map((day) => <tr key={day.date}><td>{day.date}</td><td>{day.requests}</td><td>{day.successful}</td><td>{day.errors}</td></tr>)}</tbody>
+            </table>
+          </div>
+          <p className="developer-endpoint-description">{fa ? "باقی‌مانده سهمیه از هدر پاسخ آخر خوانده می‌شود. آمار روزانه فقط درخواست‌های احراز هویت‌شده‌ای را می‌شمارد که از محدودکننده نرخ عبور کرده‌اند؛ درخواست داشبورد پس از ارسال پاسخ در آمار ثبت می‌شود." : "Remaining quota is read from the latest response header. Daily counts include authenticated requests admitted by the rate limiter; this dashboard request is recorded after its response."}</p>
+        </>}
+        <p className="developer-security-note">{fa ? "امنیت: کلید را روی دستگاه مشترک وارد نکنید. کلید خود را در اختیار هیچ‌کس نگذارید؛ برای لغو کلید با مدیر سامانه تماس بگیرید." : "Security: do not enter your key on shared devices or share it with anyone. Contact the platform operator to revoke a compromised key."}</p>
       </section>
 
       <section className="developer-card developer-steps">
