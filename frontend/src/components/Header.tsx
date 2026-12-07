@@ -125,13 +125,13 @@ export default function Header() {
     ] },
     { id: "resilience", label: locale === "fa" ? "تاب‌آوری" : "Resilience", items: [
       { href: "resilience", label: locale === "fa" ? "مرکز تاب‌آوری و پدافند غیرعامل" : "Resilience & passive defense center" },
-      { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
+      { href: "ops", label: locale === "fa" ? "مرکز عملیات اطلس" : "Atlas operations" },
+      { href: "status", label: locale === "fa" ? "وضعیت سرویس و API" : "Service status" },
     ] },
     { id: "about", label: locale === "fa" ? "درباره اطلس" : "About", items: [
       { href: "about", label: t("nav_about") },
       { href: "contribute", label: locale === "fa" ? "مشارکت و گزارش خطا" : "Contribute & report" },
       { href: "trust", label: locale === "fa" ? "اعتماد و حریم خصوصی" : "Trust & privacy" },
-      { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
     ] },
   ];
 
