@@ -10,6 +10,12 @@ type PerformanceResponse = {
   totals: { requests: number; server_errors: number; error_rate_percent: number; average_latency_ms: number };
   endpoints: { method: string; route: string; requests: number; average_latency_ms: number; max_latency_ms: number; error_rate_percent: number; p95_latency_bucket_ms: string }[];
 };
+type FreshnessResponse = {
+  checked_at: string;
+  summary: { indicators: number; fresh: number; aging: number; stale: number; unknown: number };
+  indicators: { source_code: string; source_name: string; indicator_code: string; indicator_name: string; last_retrieved_at: string | null; retrieval_age_days: number | null; retrieval_status: "fresh" | "aging" | "stale" | "unknown"; latest_data_year: number; observation_count: number }[];
+  methodology: string;
+};
 type StatusResponse = {
   service: string;
   status: "operational" | "degraded";
@@ -37,7 +43,7 @@ export default function StatusDashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
-  const [performance, setPerformance] = useState<PerformanceResponse | null>(null);
+  const [performance, setPerformance] = useState<PerformanceResponse | null>(null);\n  const [freshness, setFreshness] = useState<FreshnessResponse | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -139,6 +145,29 @@ export default function StatusDashboard() {
           </div>
           <p className="muted small">{fa ? "p95 به‌صورت بازه تقریبی محاسبه می‌شود، نه صدک دقیق. این آمار شاخص SLA یا تضمین دسترس‌پذیری نیست." : "p95 is a coarse latency bucket, not an exact percentile or an SLA guarantee."}</p>
         </> : <p className="muted small">{fa ? "آمار عملکرد هنوز در دسترس نیست یا داده‌ای ثبت نشده است." : "Performance metrics are not available yet or no samples have been recorded."}</p>}
+      </section>
+      <section className="status-data-card status-performance-card">
+        <h2>{fa ? "تازگی داده‌های منابع" : "Source data freshness"}</h2>
+        <p className="muted small">{fa ? "زمان دریافت داده از منبع، جدا از سالی که داده به آن مربوط است، ارزیابی می‌شود. داده‌های مصنوعی در این گزارش نیستند." : "Ingestion recency is assessed separately from the year represented by the observation. Synthetic data is excluded."}</p>
+        {freshness ? <>
+          <div className="status-metrics">
+            <div><small>{fa ? "شاخص‌ها" : "Indicators"}</small><strong>{freshness.summary.indicators}</strong></div>
+            <div><small>{fa ? "تازه · تا ۳۰ روز" : "Fresh · ≤30 days"}</small><strong>{freshness.summary.fresh}</strong></div>
+            <div><small>{fa ? "در حال کهنگی" : "Aging"}</small><strong>{freshness.summary.aging}</strong></div>
+            <div><small>{fa ? "قدیمی · بیش از ۹۰ روز" : "Stale · >90 days"}</small><strong>{freshness.summary.stale}</strong></div>
+          </div>
+          <div className="status-slowest-list">
+            <h3>{fa ? "آخرین شاخص‌های به‌روزشده" : "Recently ingested indicators"}</h3>
+            {freshness.indicators.slice().sort((a, b) => (a.retrieval_age_days ?? 999999) - (b.retrieval_age_days ?? 999999)).slice(0, 6).map((item) =>
+              <div className="status-slowest-row" key={item.indicator_code}>
+                <code>{item.indicator_name} · {item.source_name}</code>
+                <span>{item.retrieval_age_days === null ? (fa ? "زمان دریافت نامشخص" : "Retrieval time unknown") : item.retrieval_age_days + (fa ? " روز قبل" : " days ago")} · {fa ? "آخرین سال داده" : "latest data year"}: {item.latest_data_year}</span>
+              </div>
+            )}
+            {freshness.indicators.length === 0 && <p className="muted small">{fa ? "هنوز داده واقعی منبعی برای ارزیابی وجود ندارد." : "No non-synthetic source observations are available to assess yet."}</p>}
+          </div>
+          <p className="muted small">{fa ? "این شاخص زمان دریافت را نشان می‌دهد، نه تضمین به‌روزرسانی منبع یا اعتبار علمی داده." : freshness.methodology}</p>
+        </> : <p className="muted small">{fa ? "گزارش تازگی داده فعلاً در دسترس نیست." : "Freshness report is currently unavailable."}</p>}
       </section>
       <p className="muted small status-scope">{fa ? "محدوده بررسی: این صفحه پردازه API و اتصال پایگاه داده را بررسی می‌کند؛ دسترس‌پذیری سرویس‌های بالادستی مانند WHO یا به‌روزبودن داده‌ها را آزمایش نمی‌کند و کیفیت علمی داده را تأیید نمی‌کند." : data.scope_note}</p>
     </>}
