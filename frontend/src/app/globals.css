@@ -1152,3 +1152,45 @@ html[data-theme="dark"] .alert-count.has-alerts { background:#4a3215; color:#ffd
 .developer-access-trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 .developer-access-success { color: #5ee0b4; border: 1px solid rgba(94, 224, 180, .28); background: rgba(16, 110, 82, .12); padding: 12px 14px; border-radius: 10px; }
 @media (max-width: 640px) { .developer-access-form { grid-template-columns: 1fr; } .developer-access-form .developer-access-purpose { grid-column: auto; } }
+
+
+/* ---------- public API status ---------- */
+.status-page { max-inline-size: 1120px; }
+.status-heading { margin-block: 10px 24px; }
+.status-heading > div { min-inline-size: 0; }
+.status-heading button { flex: 0 0 auto; }
+.status-overview {
+  display: flex; align-items: center; gap: 14px; padding: 18px 20px;
+  border: 1px solid var(--line); background: var(--paper); margin-block: 18px;
+}
+.status-overview.is-operational { border-inline-start: 4px solid #247A52; }
+.status-overview.is-degraded { border-inline-start: 4px solid var(--danger); }
+.status-dot, .status-check-indicator {
+  inline-size: 11px; block-size: 11px; border-radius: 50%; flex: 0 0 auto;
+  background: #247A52; box-shadow: 0 0 0 4px #E1F1E8;
+}
+.status-overview.is-degraded .status-dot, .status-check-indicator.state-unavailable,
+.status-check-indicator.state-no_data { background: #B3261E; box-shadow: 0 0 0 4px #F8E7E5; }
+.status-overview strong { font-size: 1.08rem; }
+.status-overview p { color: var(--muted); font-size: .84rem; margin: 2px 0 0; }
+.status-check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; margin-block: 12px 24px; }
+.status-check-card { display: flex; align-items: center; gap: 12px; padding: 14px; background: var(--paper); border: 1px solid var(--line); }
+.status-check-card div { display: grid; min-inline-size: 0; }
+.status-check-card small, .status-metrics small, .status-runtime small { color: var(--muted); }
+.status-check-card strong { font-size: .98rem; }
+.status-check-indicator.state-operational { background: #247A52; box-shadow: 0 0 0 4px #E1F1E8; }
+.status-check-indicator.state-unknown { background: #A66A0A; box-shadow: 0 0 0 4px #FFF1DC; }
+.status-data-card { background: var(--paper); border: 1px solid var(--line); padding: 18px; margin-block: 12px; }
+.status-data-card h2 { margin-block-end: 4px; }
+.status-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-block-start: 16px; }
+.status-metrics div, .status-runtime div { display: grid; gap: 2px; min-inline-size: 0; }
+.status-metrics strong { font-size: 1.55rem; font-variant-numeric: tabular-nums; }
+.status-runtime { display: flex; flex-wrap: wrap; gap: 14px 36px; padding: 16px 0; border-block-end: 1px solid var(--line); }
+.status-runtime strong { font-variant-numeric: tabular-nums; }
+.status-scope { margin-block: 16px; max-inline-size: 90ch; }
+.status-footer-links { margin-block-start: 20px; }
+@media (max-width: 620px) {
+  .status-heading { align-items: flex-start; flex-direction: column; }
+  .status-heading button { inline-size: 100%; }
+  .status-data-card { padding: 12px; }
+}
