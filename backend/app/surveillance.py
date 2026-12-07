@@ -405,6 +405,42 @@ def source_profiles(loaded: Loaded) -> list[dict]:
     return sorted(out, key=lambda x: (x["is_synthetic"], x["name"].lower()))
 
 
+
+def source_monitoring(loaded: Loaded) -> dict:
+    """Operational checks from the current snapshot; no historical baseline is inferred."""
+    profiles = source_profiles(loaded)
+    checks = []
+    for item in profiles:
+        if item["is_synthetic"]:
+            continue
+        flags = []
+        if item["freshness_band"] == "stale":
+            flags.append(dict(code="stale_source", severity="warning",
+                              message="Latest observation is more than 12 weeks old."))
+        elif item["freshness_band"] == "delayed":
+            flags.append(dict(code="delayed_source", severity="notice",
+                              message="Latest observation is 5–12 weeks old."))
+        if item["completeness"] is not None and item["completeness"] < 0.8:
+            flags.append(dict(code="low_completeness", severity="warning",
+                              message="Fewer than 80% of expected weekly points are observed in the recent window."))
+        if not item["provenance_complete"]:
+            flags.append(dict(code="incomplete_provenance", severity="notice",
+                              message="Source URL, citation, or license metadata is missing."))
+        checks.append(dict(code=item["code"], name=item["name"], countries=item["countries"],
+                           freshness_band=item["freshness_band"], completeness=item["completeness"],
+                           flags=flags, status=("warning" if any(f["severity"] == "warning" for f in flags)
+                                                else "notice" if flags else "ok")))
+    return dict(
+        as_of=dataset_as_of(loaded).isoformat(),
+        scope="current_snapshot",
+        note=("Operational monitoring only; not a scientific validity assessment or outbreak alert. "
+              "Coverage drops and metadata changes require historical snapshots and are not inferred here."),
+        rules=dict(stale_after_weeks=12, delayed_after_weeks=4, minimum_completeness=0.8),
+        excluded_synthetic_sources=sum(1 for p in profiles if p["is_synthetic"]),
+        sources=checks,
+    )
+
+
 def today() -> date:
     return date.today()
 
