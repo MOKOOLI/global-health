@@ -17,10 +17,10 @@ export default function Surveillance() {
   const meta = useApi<SurvMeta>("/surveillance/meta");
   const diseases = useApi<SurvDisease[]>("/surveillance/diseases", { lang: locale });
   const board = useApi<BoardRow[]>("/surveillance/board", { lang: locale });
-  const sourceProfiles = useApi<SourceProfilesResp>(slug ? `/surveillance/${slug}/sources` : null);
   const [slug, setSlug] = useState<string | null>(null);
   const [week, setWeek] = useState<number | null>(null); // offset from newest, in weeks (<=0)
   const [iso, setIso] = useState<string | null>(null);
+  const sourceProfiles = useApi<SourceProfilesResp>(slug ? `/surveillance/${slug}/sources` : null);
 
   useEffect(() => {
     if (slug || !diseases.data?.length) return;
