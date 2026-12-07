@@ -143,6 +143,12 @@ def sources(slug: str, db: Session = Depends(get_db)):
     )
 
 
+@router.get("/{slug}/monitoring")
+def monitoring(slug: str, db: Session = Depends(get_db)):
+    """Operational source checks based on the current snapshot, excluding synthetic sources."""
+    return dict(disease=slug, **SV.source_monitoring(_loaded(db, slug)))
+
+
 @router.get("/{slug}/series/{iso3}")
 async def series(slug: str, iso3: str, as_of: str | None = None, forecast: bool = True, lang: str = "en",
                  narrate: bool = False, db: Session = Depends(get_db)):
