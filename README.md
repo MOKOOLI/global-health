@@ -203,6 +203,8 @@ Subsequent successful weekly ETL loads append snapshots automatically. The histo
 
 ## Developer API
 
+- Public operational status: `GET /api/status`; bilingual dashboard: `/fa/status` and `/en/status`. It checks API process/database connectivity and catalogue presence, not upstream provider availability or scientific data quality.
+
 See [`docs/developer-api.md`](docs/developer-api.md) for API-key setup, rate limits, endpoint examples, research-access applications and data-use safeguards. Lightweight clients: [Python](clients/python/ghatlas.py) and [JavaScript](clients/javascript/README.md). Interactive reference is served at `/docs`.
 
 ## Safety design
