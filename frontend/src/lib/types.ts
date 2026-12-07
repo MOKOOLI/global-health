@@ -82,6 +82,7 @@ export interface TrendSeries {
 
 export interface TrendResp {
   indicator: IndicatorInfo;
+  age_groups: string[];
   series: TrendSeries[];
 }
 
