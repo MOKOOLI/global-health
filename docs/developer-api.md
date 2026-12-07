@@ -90,6 +90,17 @@ curl -sS -X PATCH 'https://YOUR_HOST/api/developer/access-requests/REQUEST_ID' \
 
 After approval, an operator may create a separate API key using the CLI instructions above and communicate it through an approved secure channel. Do not send keys in public comments or include them in application notes. The review endpoints expose applicant contact and research details, so restrict the admin secret to authorized operators and rotate it if exposed.
 
+
+## API performance telemetry
+
+- `GET /api/metrics/performance?days=7` returns privacy-preserving aggregate request counts, 5xx error rates, average latency, maximum latency, and a coarse p95 latency bucket by HTTP method and route template.
+- Supported windows are 1, 7, and 30 days. The endpoint is public and contains aggregate operational metadata only.
+- Middleware records API response latency and daily aggregates in the application database. It excludes the metrics endpoint itself to avoid self-measurement feedback.
+- The system stores no IP addresses, query strings, request bodies, API keys, or per-user request histories. Route templates are used instead of concrete URLs.
+- The p95 field is an approximate bucket (`100`, `300`, `1000`, or `>1000` ms), not an exact percentile. It should not be used as a contractual SLA.
+- Metrics are written after each response; database write failures are logged and do not fail the user's API request. This adds a small database write per API request, so operators should review overhead under sustained high traffic.
+- Daily rows use UTC dates and are retained until an operator configures a cleanup policy. No automated retention purge is currently enabled.
+
 ## Service status and operational checks
 
 - `GET /api/status` returns a public operational snapshot: API process status, database connectivity, whether the core country/disease catalogue is populated, process uptime, and basic loaded-row counts.
