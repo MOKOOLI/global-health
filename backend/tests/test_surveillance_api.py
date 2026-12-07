@@ -113,6 +113,23 @@ def test_source_monitoring_is_explicit_and_excludes_synthetic(client):
                for row in payload["sources"])
     assert client.get("/api/surveillance/unknown/monitoring").status_code == 404
 
+
+
+def test_source_alerts_are_read_only_stable_and_exclude_synthetic(client):
+    first = client.get("/api/surveillance/mpox/sources/alerts")
+    second = client.get("/api/surveillance/mpox/sources/alerts")
+    assert first.status_code == 200
+    payload = first.json()
+    assert payload["scope"] == "read_only_operational_alerts"
+    assert "not outbreak alerts" in payload["note"]
+    assert payload["active_count"] == len(payload["alerts"])
+    assert all(item["status"] == "active" for item in payload["alerts"])
+    assert all(not item["source_code"].startswith("SYNTH") for item in payload["alerts"])
+    assert [item["alert_id"] for item in payload["alerts"]] == [
+        item["alert_id"] for item in second.json()["alerts"]
+    ]
+    assert client.get("/api/surveillance/unknown/sources/alerts").status_code == 404
+
 def test_source_readiness_is_explainable_and_excludes_synthetic(client):
     response = client.get("/api/surveillance/mpox/sources/readiness")
     assert response.status_code == 200
