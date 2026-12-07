@@ -21,7 +21,7 @@ from .measures import (
     SEX_LABELS,
     UNITS,
 )
-from .models import Country, Disease, Indicator, Observation, OutbreakAlert, Source
+from .models import Country, Disease, Indicator, Observation, OutbreakAlert, Source, SourceSchedule
 from .queries import (
     disease_dict,
     get_indicator,
@@ -116,11 +116,16 @@ def data_freshness(db: Session = Depends(get_db)):
             func.max(Observation.retrieved_at).label("last_retrieved_at"),
             func.max(Observation.year).label("latest_data_year"),
             func.count(Observation.id).label("observation_count"),
+            SourceSchedule.cadence_days.label("cadence_days"),
+            SourceSchedule.grace_days.label("grace_days"),
+            SourceSchedule.cadence_label.label("cadence_label"),
+            SourceSchedule.reference_url.label("cadence_reference_url"),
         )
         .join(Indicator, Indicator.source_id == Source.id)
         .join(Observation, Observation.indicator_id == Indicator.id)
+        .outerjoin(SourceSchedule, SourceSchedule.source_id == Source.id)
         .where(Source.is_synthetic.is_(False))
-        .group_by(Source.code, Source.name, Indicator.code, Indicator.name_en)
+        .group_by(Source.code, Source.name, Indicator.code, Indicator.name_en, SourceSchedule.cadence_days, SourceSchedule.grace_days, SourceSchedule.cadence_label, SourceSchedule.reference_url)
         .order_by(Source.name, Indicator.name_en)
     ).all()
 
@@ -129,6 +134,16 @@ def data_freshness(db: Session = Depends(get_db)):
         retrieved = row.last_retrieved_at
         age_days = max(0, (now - retrieved).days) if retrieved else None
         freshness = "unknown" if age_days is None else "fresh" if age_days <= 30 else "aging" if age_days <= 90 else "stale"
+        cadence_days = row.cadence_days
+        grace_days = row.grace_days or 0
+        if age_days is None or cadence_days is None:
+            cadence_status = "unconfigured"
+        elif age_days <= cadence_days + grace_days:
+            cadence_status = "on_schedule"
+        elif age_days <= (cadence_days * 2) + grace_days:
+            cadence_status = "overdue"
+        else:
+            cadence_status = "late"
         items.append({
             "source_code": row.source_code,
             "source_name": row.source_name,
@@ -137,18 +152,22 @@ def data_freshness(db: Session = Depends(get_db)):
             "last_retrieved_at": retrieved.isoformat() + "Z" if retrieved else None,
             "retrieval_age_days": age_days,
             "retrieval_status": freshness,
+            "cadence": {"label": row.cadence_label, "expected_interval_days": cadence_days, "grace_days": grace_days, "status": cadence_status, "reference_url": row.cadence_reference_url},
             "latest_data_year": row.latest_data_year,
             "observation_count": row.observation_count,
         })
 
     counts = {state: sum(item["retrieval_status"] == state for item in items)
               for state in ("fresh", "aging", "stale", "unknown")}
+    cadence_counts = {state: sum(item["cadence"]["status"] == state for item in items)
+                      for state in ("on_schedule", "overdue", "late", "unconfigured")}
     return {
         "checked_at": now.isoformat() + "Z",
-        "summary": {"indicators": len(items), **counts},
+        "summary": {"indicators": len(items), **counts, **cadence_counts},
         "indicators": items,
-        "methodology": "Retrieval freshness is based on the latest retrieved_at timestamp, not the observation year. Latest data year is shown separately and does not by itself establish source update frequency. Synthetic sources are excluded.",
-        "thresholds_days": {"fresh_max": 30, "aging_max": 90},
+        "methodology": "Retrieval freshness is based on retrieved_at, not observation year. Cadence status is calculated only when a curator has configured an expected interval and grace period for the source. It is not inferred from sparse historical records. Synthetic sources are excluded.",
+        "cadence_methodology": "on_schedule: retrieval age <= expected interval + grace; overdue: <= 2 * expected interval + grace; late: beyond that; unconfigured: no curator-defined schedule.",
+        "default_cadence": None,
     }
 
 
