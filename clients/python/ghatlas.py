@@ -47,6 +47,18 @@ class Atlas:
     def signals(self, min_level: str = "watch", lang: str = "en") -> dict:
         return self.json("/api/feeds/signals.json", min_level=min_level, lang=lang)
 
+    def surveillance_status(self, disease: str, lang: str = "en", as_of: str | None = None) -> dict:
+        return self.json(f"/api/surveillance/{disease}/status", lang=lang, as_of=as_of)
+
+    def source_profiles(self, disease: str) -> dict:
+        return self.json(f"/api/surveillance/{disease}/sources")
+
+    def source_observatory(self, disease: str, limit: int = 20) -> dict:
+        return self.json(f"/api/surveillance/{disease}/sources/observatory", limit=limit)
+
+    def source_alerts(self, disease: str) -> dict:
+        return self.json(f"/api/surveillance/{disease}/sources/alerts")
+
     def age_standardise(self, groups: list[dict], standard: str = "segi", per: int = 100000) -> dict:
         req = urllib.request.Request(f"{self.base}/api/tools/age-standardise", method="POST",
                                      data=json.dumps(dict(groups=groups, standard=standard, per=per)).encode(),
