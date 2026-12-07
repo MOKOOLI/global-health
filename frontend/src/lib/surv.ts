@@ -146,7 +146,9 @@ export interface SourceReadinessResp {
 
 export interface SourceAlert {
   alert_id: string; source_code: string; source_name: string;
-  code: string; severity: "notice" | "warning"; status: "active";
+  code: string; severity: "notice" | "warning"; status: "active" | "acknowledged" | "resolved";
+  last_action?: { action: string; actor: string; note: string | null; created_at: string } | null;
+  history?: { action: string; actor: string; note: string | null; created_at: string }[];
   message: string; observed_at: string; evidence: Record<string, string | number | null>;
 }
 export interface SourceAlertsResp {
