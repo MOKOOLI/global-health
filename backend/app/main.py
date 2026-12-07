@@ -25,6 +25,7 @@ from .routes_research import router as research_router
 from .routes_ops import router as ops_router
 from .routes_resilience import router as resilience_router
 from .routes_access import router as access_router
+from .routes_concordance import router as concordance_router
 
 
 @asynccontextmanager
@@ -271,6 +272,7 @@ app.include_router(research_router)
 app.include_router(ops_router)
 app.include_router(resilience_router)
 app.include_router(access_router)
+app.include_router(concordance_router)
 
 
 @app.get("/api/ask")
