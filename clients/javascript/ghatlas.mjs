@@ -61,6 +61,7 @@ export class GlobalHealthAtlas {
   }
   dataFreshness() { return this.request("data-freshness"); }
   dataQuality(query = {}) { return this.request("data-quality", { query }); }
+  concordanceCandidates(query = {}) { return this.request("concordance/candidates", { query }); }
   developerUsage() {
     if (!this.apiKey) throw new Error("developerUsage requires an API key");
     return this.request("developer/usage");
