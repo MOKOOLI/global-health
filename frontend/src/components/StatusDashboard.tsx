@@ -5,6 +5,11 @@ import { api } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
 
 type Check = { status: string };
+type PerformanceResponse = {
+  period_days: number;
+  totals: { requests: number; server_errors: number; error_rate_percent: number; average_latency_ms: number };
+  endpoints: { method: string; route: string; requests: number; average_latency_ms: number; max_latency_ms: number; error_rate_percent: number; p95_latency_bucket_ms: string }[];
+};
 type StatusResponse = {
   service: string;
   status: "operational" | "degraded";
@@ -32,6 +37,7 @@ export default function StatusDashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
+  const [performance, setPerformance] = useState<PerformanceResponse | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -39,6 +45,8 @@ export default function StatusDashboard() {
     try {
       const result = await api<StatusResponse>("/status");
       setData(result);
+      try { setPerformance(await api<PerformanceResponse>("/metrics/performance?days=7")); }
+      catch { setPerformance(null); }
       setCheckedAt(new Date());
     } catch (e) {
       setError(e instanceof Error ? e.message : (fa ? "دریافت وضعیت سرویس ناموفق بود." : "Could not retrieve service status."));
@@ -111,6 +119,26 @@ export default function StatusDashboard() {
         <div><small>{fa ? "زمان فعالیت این پردازه" : "Process uptime"}</small><strong>{duration(data.uptime_seconds, fa)}</strong></div>
         <div><small>{fa ? "نسخه API" : "API version"}</small><strong>{data.version}</strong></div>
         <div><small>{fa ? "آخرین بررسی در مرورگر" : "Browser checked"}</small><strong>{checkedAt ? checkedAt.toLocaleTimeString(fa ? "fa-IR" : "en-GB") : "—"}</strong></div>
+      </section>
+      <section className="status-data-card status-performance-card">
+        <h2>{fa ? "عملکرد API · هفت روز اخیر" : "API performance · last 7 days"}</h2>
+        <p className="muted small">{fa ? "تجمیع زمان پاسخ و خطاهای سرور؛ بدون ثبت IP، پارامترهای درخواست یا محتوای کاربران." : "Aggregated latency and server errors; no IP addresses, query parameters or user payloads are stored."}</p>
+        {performance ? <>
+          <div className="status-metrics">
+            <div><small>{fa ? "درخواست‌ها" : "Requests"}</small><strong>{performance.totals.requests.toLocaleString(fa ? "fa-IR" : "en-US")}</strong></div>
+            <div><small>{fa ? "میانگین پاسخ" : "Average latency"}</small><strong>{performance.totals.average_latency_ms.toLocaleString(fa ? "fa-IR" : "en-US")} ms</strong></div>
+            <div><small>{fa ? "خطای سرور" : "Server error rate"}</small><strong>{performance.totals.error_rate_percent}%</strong></div>
+          </div>
+          <div className="status-slowest-list">
+            <h3>{fa ? "مسیرهای کندتر ثبت‌شده" : "Slowest observed routes"}</h3>
+            {performance.endpoints.slice(0, 5).map((endpoint) => <div className="status-slowest-row" key={endpoint.method + ":" + endpoint.route}>
+              <code>{endpoint.method} {endpoint.route}</code>
+              <span>{endpoint.average_latency_ms} ms {fa ? "میانگین" : "avg"} · p95 ≈ {endpoint.p95_latency_bucket_ms} ms</span>
+            </div>)}
+            {performance.endpoints.length === 0 && <p className="muted small">{fa ? "هنوز داده عملکردی ثبت نشده است." : "No performance samples have been recorded yet."}</p>}
+          </div>
+          <p className="muted small">{fa ? "p95 به‌صورت بازه تقریبی محاسبه می‌شود، نه صدک دقیق. این آمار شاخص SLA یا تضمین دسترس‌پذیری نیست." : "p95 is a coarse latency bucket, not an exact percentile or an SLA guarantee."}</p>
+        </> : <p className="muted small">{fa ? "آمار عملکرد هنوز در دسترس نیست یا داده‌ای ثبت نشده است." : "Performance metrics are not available yet or no samples have been recorded."}</p>}
       </section>
       <p className="muted small status-scope">{fa ? "محدوده بررسی: این صفحه پردازه API و اتصال پایگاه داده را بررسی می‌کند؛ دسترس‌پذیری سرویس‌های بالادستی مانند WHO یا به‌روزبودن داده‌ها را آزمایش نمی‌کند و کیفیت علمی داده را تأیید نمی‌کند." : data.scope_note}</p>
     </>}
