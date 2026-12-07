@@ -14,7 +14,7 @@ export function onSlowChange(f: (slow: boolean) => void) { listeners.add(f); f(s
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function api<T>(path: string, params?: Params): Promise<T> {
+export async function api<T>(path: string, params?: Params, headers?: Record<string, string>, onRateLimit?: (limit: number, remaining: number) => void): Promise<T> {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params ?? {})) {
     if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
@@ -26,7 +26,7 @@ export async function api<T>(path: string, params?: Params): Promise<T> {
     let res: Response | null = null;
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        res = await fetch(url);
+        res = await fetch(url, headers ? { headers } : undefined);
         if (![502, 503, 504].includes(res.status)) break;
       } catch {
         res = null; // network error while the host wakes up
@@ -34,6 +34,9 @@ export async function api<T>(path: string, params?: Params): Promise<T> {
       if (attempt < 3) await sleep(3000 * (attempt + 1));
     }
     if (!res) throw new Error("Network error: the server did not respond");
+    const rateLimit = Number(res.headers.get("X-RateLimit-Limit"));
+    const rateRemaining = Number(res.headers.get("X-RateLimit-Remaining"));
+    if (Number.isFinite(rateLimit) && Number.isFinite(rateRemaining)) onRateLimit?.(rateLimit, rateRemaining);
     if (!res.ok) {
       let detail = res.statusText;
       try {
