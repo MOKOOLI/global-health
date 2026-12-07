@@ -194,7 +194,10 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
 
 
 def pattern(rows: list[dict]) -> dict:
-    live = [r for r in rows if not r["stale"] and (r["phase"] != "no_data" or r.get("intro"))]
+    # Synthetic/test series remain visible in country detail but never contribute to
+    # aggregate signals, regional patterns, or global counts.
+    live = [r for r in rows if not r["stale"] and not r.get("source_is_synthetic", False)
+            and (r["phase"] != "no_data" or r.get("intro"))]
     return O.global_pattern(
         [dict(iso3=r["iso3"], region=r["who_region"], phase=r["phase"], trend=r["trend"], intro=r.get("intro", False))
          for r in live],
@@ -215,6 +218,7 @@ def replay(loaded: Loaded) -> list[dict]:
                 continue
             a = assess(loaded, sd, i)
             rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
+                             source_is_synthetic=sd.source_is_synthetic,
                              intro=introduced(loaded, sd, d)))
         p = pattern(rows)
         out.append(dict(week_start=d.isoformat(), **{k: p[k] for k in
