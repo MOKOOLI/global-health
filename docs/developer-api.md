@@ -107,14 +107,26 @@ After approval, an operator may create a separate API key using the CLI instruct
 - Retrieval age is classified as `fresh` (0–30 days), `aging` (31–90 days), or `stale` (>90 days). Missing retrieval timestamps are classified as `unknown`.
 - Synthetic sources are excluded. Results are grouped by source and indicator and include observation counts.
 - The latest observation year is deliberately separate from retrieval age: an older reference year can be a valid periodic estimate, while a recently retrieved record can still describe an older year.
-- Thresholds are initial operational defaults, not source-specific publication schedules. A source may publish annually, quarterly, or irregularly; interpret status alongside the provider's documented cadence.
-- The bilingual service dashboard displays a summary and a short list of recently ingested indicators.
+- Publication cadence is **never guessed** from sparse observations. A curator can configure a source interval and grace period; only then does the API report `on_schedule`, `overdue`, or `late`. Sources without a schedule remain `unconfigured`.
+- Cadence rules: `on_schedule` when retrieval age is at most interval + grace; `overdue` when it is at most 2 × interval + grace; otherwise `late`. These are operational flags, not proof that a provider missed a formal release.
+- The bilingual service dashboard displays cadence counts and each indicator's configured interval.
 
-Example:
+Configure schedules from the backend environment:
+
+```bash
+cd backend
+python -m etl.run source-cadence list
+python -m etl.run source-cadence set --source-code who-gho --interval-days 90 --grace-days 21 --label quarterly --reference-url https://www.who.int/data/gho
+```
+
+Replace the example source code and cadence with the provider's documented release schedule. Use `--interval-days 365 --label annual` for annual sources, for example. The reference URL should point to the source's release methodology or schedule when available.
+
+Example API request:
 
 ```bash
 curl -fsS https://YOUR_API_HOST/api/data-freshness
 ```
+
 
 ## Service status and operational checks
 
