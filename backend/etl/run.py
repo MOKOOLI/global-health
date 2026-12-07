@@ -69,6 +69,13 @@ def main() -> None:
     ak.add_argument("--owner"); ak.add_argument("--tier", default="free"); ak.add_argument("--prefix")
     ss = sub.add_parser("snapshot-sources", help="capture operational baselines for existing weekly surveillance sources")
     ss.add_argument("--only", help="disease slug (default: all diseases)")
+    cadence = sub.add_parser("source-cadence", help="configure or list curator-defined source publication schedules")
+    cadence.add_argument("action", choices=["set", "list"])
+    cadence.add_argument("--source-code")
+    cadence.add_argument("--interval-days", type=int)
+    cadence.add_argument("--grace-days", type=int, default=14)
+    cadence.add_argument("--label", default="custom")
+    cadence.add_argument("--reference-url")
     sub.add_parser("demo")
     args = p.parse_args()
 
@@ -159,6 +166,45 @@ def main() -> None:
             if any(v["status"] == "failed" for v in out.values()):
                 raise SystemExit(1)
             return
+        elif args.cmd == "source-cadence":
+            from sqlalchemy import select
+            from app.models import Source, SourceSchedule
+
+            if args.action == "list":
+                rows = db.execute(
+                    select(Source.code, Source.name, SourceSchedule.cadence_days,
+                           SourceSchedule.grace_days, SourceSchedule.cadence_label,
+                           SourceSchedule.reference_url)
+                    .outerjoin(SourceSchedule, SourceSchedule.source_id == Source.id)
+                    .where(Source.is_synthetic.is_(False))
+                    .order_by(Source.name)
+                ).all()
+                out = [dict(source_code=r.code, source_name=r.name,
+                            interval_days=r.cadence_days, grace_days=r.grace_days,
+                            label=r.cadence_label, reference_url=r.reference_url) for r in rows]
+            else:
+                if not args.source_code or not args.interval_days:
+                    p.error("source-cadence set needs --source-code and --interval-days")
+                if args.interval_days < 1 or args.grace_days < 0:
+                    p.error("--interval-days must be >=1 and --grace-days must be >=0")
+                source = db.scalar(select(Source).where(Source.code == args.source_code))
+                if source is None or source.is_synthetic:
+                    p.error("source code must identify an existing non-synthetic source")
+                schedule = db.scalar(select(SourceSchedule).where(SourceSchedule.source_id == source.id))
+                if schedule is None:
+                    schedule = SourceSchedule(source_id=source.id, cadence_days=args.interval_days,
+                                              grace_days=args.grace_days, cadence_label=args.label,
+                                              reference_url=args.reference_url)
+                    db.add(schedule)
+                else:
+                    schedule.cadence_days = args.interval_days
+                    schedule.grace_days = args.grace_days
+                    schedule.cadence_label = args.label
+                    schedule.reference_url = args.reference_url
+                db.commit()
+                out = {"configured": True, "source_code": source.code,
+                       "interval_days": args.interval_days, "grace_days": args.grace_days,
+                       "label": args.label, "reference_url": args.reference_url}
         elif args.cmd == "apikey":
             from app import apikeys
 
