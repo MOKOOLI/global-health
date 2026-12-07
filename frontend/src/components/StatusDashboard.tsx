@@ -16,6 +16,14 @@ type FreshnessResponse = {
   indicators: { source_code: string; source_name: string; indicator_code: string; indicator_name: string; last_retrieved_at: string | null; retrieval_age_days: number | null; retrieval_status: "fresh" | "aging" | "stale" | "unknown"; cadence: { label: string | null; expected_interval_days: number | null; grace_days: number; status: "on_schedule" | "overdue" | "late" | "unconfigured"; reference_url: string | null }; latest_data_year: number; observation_count: number }[];
   methodology: string;
 };
+type QualityResponse = {
+  checked_at: string;
+  scope: { non_synthetic_observations: number; scanned_observations: number; scan_limit: number; truncated: boolean };
+  summary: { issues_by_type: Record<string, number>; total_flagged: number; issue_examples_returned: number; examples_capped_at: number };
+  issues: { observation_id: number; country_iso3: string; indicator_code: string; year: number; source_code: string; type: string; detail: string }[];
+  methodology: string;
+  limitations: string;
+};
 type StatusResponse = {
   service: string;
   status: "operational" | "degraded";
@@ -45,6 +53,7 @@ export default function StatusDashboard() {
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
   const [performance, setPerformance] = useState<PerformanceResponse | null>(null);
   const [freshness, setFreshness] = useState<FreshnessResponse | null>(null);
+  const [quality, setQuality] = useState<QualityResponse | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -56,6 +65,8 @@ export default function StatusDashboard() {
       catch { setPerformance(null); }
       try { setFreshness(await api<FreshnessResponse>("/data-freshness")); }
       catch { setFreshness(null); }
+      try { setQuality(await api<QualityResponse>("/data-quality")); }
+      catch { setQuality(null); }
       setCheckedAt(new Date());
     } catch (e) {
       setError(e instanceof Error ? e.message : (fa ? "دریافت وضعیت سرویس ناموفق بود." : "Could not retrieve service status."));
@@ -175,6 +186,32 @@ export default function StatusDashboard() {
           </div>
           <p className="muted small">{fa ? "این شاخص زمان دریافت را نشان می‌دهد، نه تضمین به‌روزرسانی منبع یا اعتبار علمی داده." : freshness.methodology}</p>
         </> : <p className="muted small">{fa ? "گزارش تازگی داده فعلاً در دسترس نیست." : "Freshness report is currently unavailable."}</p>}
+      </section>
+      <section className="status-data-card status-performance-card">
+        <h2>{fa ? "هوشمندی کیفیت داده" : "Data quality intelligence"}</h2>
+        <p className="muted small">{fa ? "غربالگری غیرمخرب برای شناسایی مقادیر خارج از دامنه، بازه‌های نامعتبر و نقاط پرت آماری؛ پرچم‌ها نیازمند بازبینی انسانی هستند." : "Non-destructive screening for domain violations, invalid intervals and statistical outliers. Flags require human review."}</p>
+        {quality ? <>
+          <div className="status-metrics">
+            <div><small>{fa ? "مشاهدات بررسی‌شده" : "Observations scanned"}</small><strong>{quality.scope.scanned_observations.toLocaleString()}</strong></div>
+            <div><small>{fa ? "موارد پرچم‌گذاری‌شده" : "Flags detected"}</small><strong>{quality.summary.total_flagged.toLocaleString()}</strong></div>
+            <div><small>{fa ? "مقادیر منفی" : "Negative values"}</small><strong>{quality.summary.issues_by_type.negative_value ?? 0}</strong></div>
+            <div><small>{fa ? "درصد خارج از دامنه" : "Percent out of range"}</small><strong>{quality.summary.issues_by_type.percentage_out_of_range ?? 0}</strong></div>
+            <div><small>{fa ? "بازه نامعتبر" : "Invalid intervals"}</small><strong>{quality.summary.issues_by_type.invalid_interval ?? 0}</strong></div>
+            <div><small>{fa ? "خارج از بازه اطمینان" : "Outside supplied interval"}</small><strong>{quality.summary.issues_by_type.value_outside_interval ?? 0}</strong></div>
+            <div><small>{fa ? "نقاط پرت آماری" : "Statistical outliers"}</small><strong>{quality.summary.issues_by_type.statistical_outlier ?? 0}</strong></div>
+          </div>
+          <div className="status-slowest-list">
+            <h3>{fa ? "نمونه موارد نیازمند بازبینی" : "Examples requiring review"}</h3>
+            {quality.issues.slice(0, 8).map((issue) =>
+              <div className="status-slowest-row" key={issue.observation_id + "-" + issue.type}>
+                <code>{issue.indicator_code} · {issue.country_iso3} · {issue.year}</code>
+                <span>{issue.type.replaceAll("_", " ")} · {issue.detail}</span>
+              </div>
+            )}
+            {quality.issues.length === 0 && <p className="muted small">{fa ? "در محدوده بررسی‌شده موردی پرچم‌گذاری نشد." : "No issues were flagged in the scanned observations."}</p>}
+          </div>
+          <p className="muted small">{fa ? "این بررسی داده‌ها را حذف یا اصلاح نمی‌کند. دامنه بررسی" : "No observations are modified or deleted. Scan coverage"}: {quality.scope.scanned_observations.toLocaleString()} / {quality.scope.non_synthetic_observations.toLocaleString()} {fa ? "مشاهده" : "observations"}{quality.scope.truncated ? (fa ? "؛ نتایج محدود به سقف اسکن است." : "; scan limit reached.") : "."} {quality.methodology}</p>
+        </> : <p className="muted small">{fa ? "گزارش کیفیت داده فعلاً در دسترس نیست." : "Data quality report is currently unavailable."}</p>}
       </section>
       <p className="muted small status-scope">{fa ? "محدوده بررسی: این صفحه پردازه API و اتصال پایگاه داده را بررسی می‌کند؛ دسترس‌پذیری سرویس‌های بالادستی مانند WHO یا به‌روزبودن داده‌ها را آزمایش نمی‌کند و کیفیت علمی داده را تأیید نمی‌کند." : data.scope_note}</p>
     </>}
