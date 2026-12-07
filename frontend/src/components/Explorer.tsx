@@ -55,7 +55,7 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
 
   const m = map.data;
   useEffect(() => {
-    if (m?.selected_age_group && m.selected_age_group !== ageGroup) {
+    if (indicator && m?.indicator.code === indicator && m.selected_age_group && m.selected_age_group !== ageGroup) {
       setAgeGroup(m.selected_age_group);
     }
   }, [m?.indicator.code, m?.selected_age_group, ageGroup]);
