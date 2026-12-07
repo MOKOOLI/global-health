@@ -22,6 +22,7 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
   const [indicator, setIndicator] = useState<string | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [sex, setSex] = useState("ALL");
+  const [ageGroup, setAgeGroup] = useState("ALL");
   const [iso, setIso] = useState<string | null>(initialCountry ?? null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
@@ -43,12 +44,13 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
       setIndicator(defaultInd);
       setYear(null);
       setSex("ALL");
+      setAgeGroup("ALL");
     }
   }, [detailSlug, defaultInd]);
 
-  const map = useApi<MapResp>(indicator ? `/indicators/${indicator}/map` : null, { year, sex, lang: locale });
+  const map = useApi<MapResp>(indicator ? `/indicators/${indicator}/map` : null, { year, sex, age: ageGroup, lang: locale });
   const trend = useApi<TrendResp>(iso && indicator ? `/indicators/${indicator}/trend` : null, {
-    countries: iso, sex, forecast: true, lang: locale,
+    countries: iso, sex, age: ageGroup, forecast: true, lang: locale,
   });
 
   const m = map.data;
@@ -170,6 +172,18 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
                 </select>
               </label>
             )}
+            {m && m.age_groups.length > 1 && (
+              <label>
+                <span>{locale === "fa" ? "گروه سنی" : "Age group"}</span>
+                <select value={ageGroup} onChange={(e) => { setAgeGroup(e.target.value); setYear(null); }}>
+                  {m.age_groups.map((group) => (
+                    <option key={group} value={group}>
+                      {group === "ASR" ? (locale === "fa" ? "استانداردشده سنی (ASR)" : "Age-standardized (ASR)") : group === "ALL" ? (locale === "fa" ? "همه سنین" : "All ages") : group}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {m && m.years.length > 1 && (
               <label className="year">
                 <span>{t("year")}: <b>{num(m.year, 0).replace(/[,٬]/g, "")}</b></span>
@@ -265,7 +279,7 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
                 />
               </>
             )}
-            <Insights indicator={ind.code} iso3={iso} sex={sex} />
+            <Insights indicator={ind.code} iso3={iso} sex={sex} age={ageGroup} />
           </>
         )}
       </aside>
