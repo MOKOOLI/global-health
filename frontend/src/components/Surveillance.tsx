@@ -168,7 +168,7 @@ export default function Surveillance() {
           <div className="source-monitoring-head">
             <h2 id="source-alerts-title">{L === "fa" ? "هشدارهای هوشمند منابع" : "Source intelligence alerts"}</h2>
             <span className={sourceAlerts.data.active_count ? "alert-count has-alerts" : "alert-count"}>
-              {num(sourceAlerts.data.active_count, 0)} {L === "fa" ? "هشدار فعال" : "active"}
+              {num(sourceAlerts.data.active_count, 0)} {L === "fa" ? "هشدار باز" : "open"}
             </span>
           </div>
           <p className="small muted">{L === "fa"
@@ -179,7 +179,7 @@ export default function Surveillance() {
               {sourceAlerts.data.alerts.map((alert) => (
                 <article className={`source-alert alert-${alert.severity}`} key={alert.alert_id}>
                   <div className="source-profile-head"><strong>{alert.source_name}</strong>
-                    <span className={`monitor-state state-${alert.severity}`}>{alert.severity}</span></div>
+                    <span className={`monitor-state state-${alert.status === "resolved" ? "ok" : alert.severity}`}>{L === "fa" ? ({ active: "باز", acknowledged: "تأییدشده", resolved: "بسته‌شده" } as Record<string, string>)[alert.status] : alert.status}</span></div>
                   <strong className="small">{L === "fa"
                     ? ({ stale_source: "منبع قدیمی", delayed_source: "تأخیر در داده", low_completeness: "کامل‌بودن پایین", incomplete_provenance: "مستندات ناقص", country_coverage_change: "افت پوشش کشورها", completeness_change: "افت کامل‌بودن داده", source_metadata_changed: "تغییر فراداده منبع" } as Record<string, string>)[alert.code] ?? alert.code
                     : alert.code.replaceAll("_", " ")}</strong>
@@ -187,6 +187,10 @@ export default function Surveillance() {
                     ? ({ stale_source: "آخرین مشاهده بیش از ۱۲ هفته قدمت دارد.", delayed_source: "آخرین مشاهده بین ۵ تا ۱۲ هفته قدمت دارد.", low_completeness: "کمتر از ۸۰٪ نقاط هفتگی مورد انتظار مشاهده شده‌اند.", incomplete_provenance: "URL، مجوز یا استناد منبع ناقص است.", country_coverage_change: "پوشش کشورها نسبت به ثبت موفق قبلی کاهش یافته است.", completeness_change: "کامل‌بودن داده نسبت به ثبت موفق قبلی کاهش یافته است.", source_metadata_changed: "فراداده منبع نسبت به ثبت قبلی تغییر کرده است." } as Record<string, string>)[alert.code] ?? alert.message
                     : alert.message}</p>
                   <span className="small muted">{L === "fa" ? "زمان مشاهده: " : "Observed: "}{new Date(alert.observed_at).toLocaleString(L === "fa" ? "fa-IR" : "en-GB")}</span>
+                  {alert.last_action && <span className="small muted">
+                    {L === "fa" ? "آخرین اقدام: " : "Last action: "}{alert.last_action.action} · {alert.last_action.actor}
+                    {alert.last_action.note ? ` — ${alert.last_action.note}` : ""}
+                  </span>}
                   <code className="alert-id">{alert.alert_id}</code>
                 </article>
               ))}
