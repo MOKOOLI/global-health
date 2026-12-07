@@ -194,6 +194,7 @@ export default function StatusDashboard() {
           <div className="status-metrics">
             <div><small>{fa ? "مشاهدات بررسی‌شده" : "Observations scanned"}</small><strong>{quality.scope.scanned_observations.toLocaleString()}</strong></div>
             <div><small>{fa ? "موارد پرچم‌گذاری‌شده" : "Flags detected"}</small><strong>{quality.summary.total_flagged.toLocaleString()}</strong></div>
+            <div><small>{fa ? "مقادیر غیرمعتبر" : "Non-finite values"}</small><strong>{quality.summary.issues_by_type.non_finite_value ?? 0}</strong></div>
             <div><small>{fa ? "مقادیر منفی" : "Negative values"}</small><strong>{quality.summary.issues_by_type.negative_value ?? 0}</strong></div>
             <div><small>{fa ? "درصد خارج از دامنه" : "Percent out of range"}</small><strong>{quality.summary.issues_by_type.percentage_out_of_range ?? 0}</strong></div>
             <div><small>{fa ? "بازه نامعتبر" : "Invalid intervals"}</small><strong>{quality.summary.issues_by_type.invalid_interval ?? 0}</strong></div>
