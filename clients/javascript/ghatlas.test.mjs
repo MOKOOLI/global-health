@@ -48,3 +48,17 @@ test("429 errors expose status and Retry-After", async () => {
     (error) => error instanceof AtlasApiError && error.status === 429 && error.retryAfter === "30",
   );
 });
+
+test("dataFreshness helper calls the source freshness endpoint", async () => {
+  let requested;
+  const atlas = new GlobalHealthAtlas({
+    baseUrl: "https://api.example.test",
+    fetchImpl: async (url) => {
+      requested = String(url);
+      return new Response(JSON.stringify({ summary: { fresh: 2 } }), { status: 200 });
+    },
+  });
+  const result = await atlas.dataFreshness();
+  assert.match(requested, /\/api\/data-freshness$/);
+  assert.equal(result.summary.fresh, 2);
+});
