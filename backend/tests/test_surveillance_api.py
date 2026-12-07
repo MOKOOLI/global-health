@@ -84,6 +84,19 @@ def test_aggregate_pattern_excludes_synthetic_series():
     assert result["n_epidemic"] == 1
 
 
+def test_source_profiles_are_transparent_and_exclude_synthetic_from_live_label(client):
+    response = client.get("/api/surveillance/mpox/sources")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "not a scientific validity" in payload["note"]
+    profile = next(x for x in payload["sources"] if x["code"] == "TEST")
+    assert profile["countries"] == 4
+    assert profile["is_synthetic"] is False
+    assert profile["completeness"] is not None
+    assert profile["provenance_complete"] is False  # test fixture has no verified source citation
+    assert profile["freshness_band"] in ("recent", "delayed", "stale", "unknown")
+
+
 def test_board_and_replay(client):
     b = client.get("/api/surveillance/board").json()
     assert b and b[0]["pattern"]["label"]
