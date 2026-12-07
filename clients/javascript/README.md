@@ -23,7 +23,7 @@ try {
 }
 ```
 
-Available helpers: `meta()`, `countries(query)`, `diseases(query)`, `ask(question, lang)`, `surveillanceStatus(slug, query)`, `dataFreshness()`, `dataQuality(query)`, `ageStandardise(payload)`, `developerUsage()`, and `applyForResearchAccess(application)`.
+Available helpers: `meta()`, `countries(query)`, `diseases(query)`, `ask(question, lang)`, `surveillanceStatus(slug, query)`, `dataFreshness()`, `dataQuality(query)`, `ageStandardise(payload)`, `developerUsage()`, `applyForResearchAccess(application)`, and `concordanceCandidates(query)`. 
 
 The API key is optional for public read access and required for higher-tier access and the private usage endpoint. Keep keys on a trusted server. The research application helper submits a request only; it does not issue a key or guarantee approval.
 
@@ -37,3 +37,13 @@ console.log(report.summary.issues_by_type);
 ```
 
 Quality flags are non-destructive review signals, not proof that a source observation is wrong. The endpoint excludes synthetic data and reports when its scan limit truncates coverage.
+
+
+Candidate alignment discovery:
+
+```js
+const candidates = await atlas.concordanceCandidates({ country: "DEU", limit: 10000 });
+console.log(candidates.candidate_groups, candidates.candidates);
+```
+
+These groups share disease, measure, unit and demographic strata across non-synthetic sources. They are not validated equivalents; review source definitions and methods before formal comparisons.
