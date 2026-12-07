@@ -243,3 +243,7 @@ Dark mode was reviewed on the disease, compare, ask, learn, tools, data and coun
 
 ### For papers and equity
 Each map shows how many countries/territories have data and, when population figures are loaded, the share of world population covered (uncovered populations are not "healthy", just unreported). "Download map (SVG)" exports the current map with title, source and boundary disclaimer embedded, ready for a manuscript or slide.
+
+
+### Source alert lifecycle and administrator protection
+Source intelligence alerts now support an append-only lifecycle audit: acknowledge, resolve, and reopen. Read operations remain public; lifecycle writes require the backend-only `SOURCE_ALERT_ADMIN_KEY` environment variable and the `X-Source-Alert-Admin-Key` request header. If the secret is unset, writes fail closed with HTTP 503; incorrect keys receive HTTP 403. Never put this secret in frontend code or public client configuration. The audit table is created by the application's normal `init_db()` schema initialization. Each transition records the alert ID, source, action, actor, optional note and timestamp. This is an administrator API foundation; a secure admin key-entry workflow in the UI and notification delivery are not included yet.
