@@ -24,7 +24,7 @@ import pycountry
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Country, Disease, SurveillanceSeries, SurveillanceWeekly
+from app.models import Country, Disease, Source, SurveillanceSeries, SurveillanceWeekly
 from etl.common import USER_AGENT, Run, get_or_create_source
 from etl.gbd_import import ALIASES, _norm
 
@@ -242,7 +242,7 @@ def record_all_source_snapshots(db: Session, disease_slug: str | None = None) ->
             SurveillanceSeries.disease_id == disease.id
         ).distinct()))
         for source_id in source_ids:
-            source = db.get(__import__("app.models", fromlist=["Source"]).Source, source_id)
+            source = db.get(Source, source_id)
             if source is not None and source.is_synthetic:
                 excluded_synthetic += 1
                 continue
