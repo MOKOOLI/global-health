@@ -250,7 +250,7 @@ def data_quality(
                         "observation_id": row.id, "country_iso3": row.country_iso3,
                         "indicator_code": row.indicator_code, "year": row.year,
                         "source_code": row.source_code, "type": "statistical_outlier",
-                        "detail": "Extreme value relative to this country-indicator time series (3×IQR fence); review, do not auto-delete.",
+                        "detail": "Extreme value relative to this country-indicator time series (1.5×IQR fence); review, do not auto-delete.",
                     })
 
     return {
