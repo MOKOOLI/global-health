@@ -406,6 +406,52 @@ def source_profiles(loaded: Loaded) -> list[dict]:
 
 
 
+
+def source_operational_readiness(loaded: Loaded) -> dict:
+    """Explainable operational readiness index; deliberately not scientific reliability."""
+    profiles = [p for p in source_profiles(loaded) if not p["is_synthetic"]]
+    results = []
+    for item in profiles:
+        age = item["weeks_since_latest"]
+        freshness = (100 if age is not None and age <= 4 else
+                     70 if age is not None and age <= 8 else
+                     40 if age is not None and age <= 12 else
+                     0 if age is not None else None)
+        completeness = (round(item["completeness"] * 100) if item["completeness"] is not None else None)
+        provenance_fields = sum(bool(item.get(k)) for k in ("url", "license", "citation"))
+        provenance = round(provenance_fields / 3 * 100)
+        components = [
+            {"key": "freshness", "label": "Freshness", "score": freshness, "weight": 0.4,
+             "basis": "Age of latest observation: <=4w=100, 5-8w=70, 9-12w=40, >12w=0."},
+            {"key": "completeness", "label": "Recent-window completeness", "score": completeness, "weight": 0.4,
+             "basis": "Observed weekly points divided by expected points in the profile window."},
+            {"key": "provenance", "label": "Provenance metadata", "score": provenance, "weight": 0.2,
+             "basis": "Equal credit for source URL, licence and citation being present."},
+        ]
+        available = [c for c in components if c["score"] is not None]
+        index = round(sum(c["score"] * c["weight"] for c in available) /
+                      sum(c["weight"] for c in available)) if available else None
+        band = ("not_assessable" if index is None else "strong" if index >= 80
+                else "moderate" if index >= 60 else "limited")
+        results.append(dict(
+            code=item["code"], name=item["name"], operational_readiness_index=index,
+            band=band, countries=item["countries"], latest_observation=item["latest_observation"],
+            completeness=item["completeness"], freshness_band=item["freshness_band"],
+            provenance_complete=item["provenance_complete"], components=components,
+        ))
+    return dict(
+        scope="observed_sources_only",
+        note=("An explainable operational readiness indicator, not scientific validity, source accuracy, "
+              "representativeness, or an outbreak-risk score. Country count is shown separately and is not scored. "
+              "Missing components are excluded and remaining weights are renormalized."),
+        weights={"freshness": 0.4, "completeness": 0.4, "provenance": 0.2},
+        bands={"strong_min": 80, "moderate_min": 60},
+        excluded_synthetic_sources=sum(1 for p in source_profiles(loaded) if p["is_synthetic"]),
+        sources=results,
+    )
+
+
+
 def source_monitoring(loaded: Loaded) -> dict:
     """Operational checks from the current snapshot; no historical baseline is inferred."""
     profiles = source_profiles(loaded)
