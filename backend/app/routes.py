@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import statistics
+import math
 from collections import defaultdict
 from time import monotonic
 from datetime import date, datetime
@@ -202,7 +203,7 @@ def data_quality(
     issues = []
     grouped = defaultdict(list)
     counts = {
-        "negative_value": 0, "percentage_out_of_range": 0,
+        "non_finite_value": 0, "negative_value": 0, "percentage_out_of_range": 0,
         "invalid_interval": 0, "value_outside_interval": 0, "statistical_outlier": 0,
     }
     nonnegative_units = {"per_100k", "per_1000", "per_100k_births", "per_1000_births", "count", "percent", "years"}
@@ -216,6 +217,9 @@ def data_quality(
             counts[kind] += 1
             if len(issues) < 100:
                 issues.append({**identity, "type": kind, "detail": detail})
+        if not math.isfinite(float(row.value)):
+            flag("non_finite_value", "Value is not a finite numeric value.")
+            continue
         if row.unit in nonnegative_units and row.value < 0:
             flag("negative_value", "A non-negative measure contains a value below zero.")
         if row.unit == "percent" and not 0 <= row.value <= 100:
@@ -230,7 +234,9 @@ def data_quality(
     for series_rows in grouped.values():
         if len(series_rows) < 5:
             continue
-        values = [float(row.value) for row in series_rows]
+        values = [float(row.value) for row in series_rows if math.isfinite(float(row.value))]
+        if len(values) < 5:
+            continue
         q1, q3 = statistics.quantiles(values, n=4, method="inclusive")[0], statistics.quantiles(values, n=4, method="inclusive")[2]
         spread = q3 - q1
         if spread <= 0:
