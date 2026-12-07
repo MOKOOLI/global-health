@@ -21,6 +21,7 @@ export default function Surveillance() {
   const [week, setWeek] = useState<number | null>(null); // offset from newest, in weeks (<=0)
   const [iso, setIso] = useState<string | null>(null);
   const sourceProfiles = useApi<SourceProfilesResp>(slug ? `/surveillance/${slug}/sources` : null);
+  const sourceMonitoring = useApi<SourceMonitoringResp>(slug ? `/surveillance/${slug}/monitoring` : null);
 
   useEffect(() => {
     if (slug || !diseases.data?.length) return;
@@ -120,6 +121,41 @@ export default function Surveillance() {
           </div>
         </section>
       ) : null}
+
+      {sourceMonitoring.data && (
+        <section className="source-monitoring" aria-labelledby="source-monitoring-title">
+          <div className="source-monitoring-head">
+            <h2 id="source-monitoring-title">{L === "fa" ? "پایش عملیاتی منابع" : "Source monitoring"}</h2>
+            <span className="small muted">{L === "fa" ? "نمای فعلی" : "Current snapshot"} · {sourceMonitoring.data.as_of}</span>
+          </div>
+          <p className="small muted">
+            {L === "fa"
+              ? "این موارد فقط وضعیت عملیاتی منبع را بررسی می‌کنند، نه اعتبار علمی یا هشدار شیوع. برای تشخیص افت پوشش یا تغییر فراداده به تاریخچه‌ی ثبت‌شده نیاز است."
+              : sourceMonitoring.data.note}
+          </p>
+          <div className="source-monitoring-list">
+            {sourceMonitoring.data.sources.map((source) => (
+              <article className="source-monitoring-row" key={source.code}>
+                <strong>{source.name}</strong>
+                <span className={`monitor-state state-${source.status}`}>
+                  {source.status === "warning" ? (L === "fa" ? "نیازمند بررسی" : "Review")
+                    : source.status === "notice" ? (L === "fa" ? "اطلاع" : "Notice")
+                    : (L === "fa" ? "عادی" : "OK")}
+                </span>
+                <span className="small muted">{source.flags.length
+                  ? source.flags.map((flag) => L === "fa"
+                    ? ({ stale_source: "داده قدیمی", delayed_source: "تأخیر در داده", low_completeness: "کامل‌بودن پایین", incomplete_provenance: "فراداده ناقص" } as Record<string, string>)[flag.code] ?? flag.code
+                    : flag.message).join(" · ")
+                  : (L === "fa" ? "موردی شناسایی نشد" : "No operational issues detected")}</span>
+              </article>
+            ))}
+          </div>
+          <p className="small muted">
+            {L === "fa" ? "منابع آزمایشی کنار گذاشته‌شده: " : "Synthetic sources excluded: "}
+            {num(sourceMonitoring.data.excluded_synthetic_sources, 0)}
+          </p>
+        </section>
+      )}
 
       {pat && (
         <section className={`pattern lvl-${pat.level}`} aria-live="polite">
