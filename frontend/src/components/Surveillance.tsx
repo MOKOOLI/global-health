@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta, type SourceProfilesResp, type SourceMonitoringResp, type SourceHistoryResp, type SourceReadinessResp } from "@/lib/surv";
+import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta, type SourceProfilesResp, type SourceMonitoringResp, type SourceHistoryResp, type SourceReadinessResp, type SourceAlertsResp } from "@/lib/surv";
 import CiteDownload from "./CiteDownload";
 import PhaseMap from "./PhaseMap";
 
