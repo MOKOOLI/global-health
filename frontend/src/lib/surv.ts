@@ -126,3 +126,20 @@ export interface SourceHistoryRow {
 export interface SourceHistoryResp {
   disease: string; scope: "persisted_snapshots"; note: string; sources: SourceHistoryRow[];
 }
+
+export interface SourceReadinessComponent {
+  key: "freshness" | "completeness" | "provenance"; label: string;
+  score: number | null; weight: number; basis: string;
+}
+export interface SourceReadinessRow {
+  code: string; name: string; operational_readiness_index: number | null;
+  band: "strong" | "moderate" | "limited" | "not_assessable";
+  countries: number; latest_observation: string | null; completeness: number | null;
+  freshness_band: string; provenance_complete: boolean; components: SourceReadinessComponent[];
+}
+export interface SourceReadinessResp {
+  disease: string; as_of: string; scope: "observed_sources_only"; note: string;
+  weights: { freshness: number; completeness: number; provenance: number };
+  bands: { strong_min: number; moderate_min: number };
+  excluded_synthetic_sources: number; sources: SourceReadinessRow[];
+}
