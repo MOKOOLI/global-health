@@ -43,7 +43,8 @@ export default function StatusDashboard() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [checkedAt, setCheckedAt] = useState<Date | null>(null);
-  const [performance, setPerformance] = useState<PerformanceResponse | null>(null);\n  const [freshness, setFreshness] = useState<FreshnessResponse | null>(null);
+  const [performance, setPerformance] = useState<PerformanceResponse | null>(null);
+  const [freshness, setFreshness] = useState<FreshnessResponse | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
