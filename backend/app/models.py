@@ -236,6 +236,22 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class ApiUsageDaily(Base):
+    """Daily request counters keyed by a one-way API-key hash; never stores secrets."""
+    __tablename__ = "api_usage_daily"
+    __table_args__ = (
+        UniqueConstraint("key_hash", "usage_date", name="uq_api_usage_key_day"),
+        Index("ix_api_usage_date", "usage_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64), index=True)
+    usage_date: Mapped[date] = mapped_column(Date)
+    request_count: Mapped[int] = mapped_column(Integer, default=0)
+    success_count: Mapped[int] = mapped_column(Integer, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class ResilienceEvent(Base):
     """Auditable status transitions and explicitly simulated exercises."""
     __tablename__ = "resilience_event"
