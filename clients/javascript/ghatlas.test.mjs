@@ -77,3 +77,18 @@ test("dataQuality helper calls the quality screening endpoint with scan limit", 
   assert.match(requested, /\/api\/data-quality\?limit=1000$/);
   assert.equal(result.summary.total_flagged, 3);
 });
+
+
+test("concordanceCandidates helper forwards country and scan limit", async () => {
+  let requested;
+  const atlas = new GlobalHealthAtlas({
+    baseUrl: "https://api.example.test",
+    fetchImpl: async (url) => {
+      requested = String(url);
+      return new Response(JSON.stringify({ candidate_groups: 1 }), { status: 200 });
+    },
+  });
+  const result = await atlas.concordanceCandidates({ country: "DEU", limit: 500 });
+  assert.match(requested, /\/api\/concordance\/candidates\?country=DEU&limit=500$/);
+  assert.equal(result.candidate_groups, 1);
+});
