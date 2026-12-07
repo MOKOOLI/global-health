@@ -101,6 +101,21 @@ After approval, an operator may create a separate API key using the CLI instruct
 - Metrics are written after each response; database write failures are logged and do not fail the user's API request. This adds a small database write per API request, so operators should review overhead under sustained high traffic.
 - Daily rows use UTC dates and are retained until an operator configures a cleanup policy. No automated retention purge is currently enabled.
 
+## Data freshness intelligence
+
+- `GET /api/data-freshness` summarizes the latest ingestion timestamp and latest observation year for each source-backed indicator.
+- Retrieval age is classified as `fresh` (0–30 days), `aging` (31–90 days), or `stale` (>90 days). Missing retrieval timestamps are classified as `unknown`.
+- Synthetic sources are excluded. Results are grouped by source and indicator and include observation counts.
+- The latest observation year is deliberately separate from retrieval age: an older reference year can be a valid periodic estimate, while a recently retrieved record can still describe an older year.
+- Thresholds are initial operational defaults, not source-specific publication schedules. A source may publish annually, quarterly, or irregularly; interpret status alongside the provider's documented cadence.
+- The bilingual service dashboard displays a summary and a short list of recently ingested indicators.
+
+Example:
+
+```bash
+curl -fsS https://YOUR_API_HOST/api/data-freshness
+```
+
 ## Service status and operational checks
 
 - `GET /api/status` returns a public operational snapshot: API process status, database connectivity, whether the core country/disease catalogue is populated, process uptime, and basic loaded-row counts.
