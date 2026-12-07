@@ -42,7 +42,6 @@ Successful responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A 
 
 The default limiter is in-process and intended for a single API worker. Configure `REDIS_URL` for shared limiting across workers. The Redis limiter currently fails open during a Redis outage; operators should monitor that dependency.
 
-
 ## Private usage dashboard
 
 An authenticated key can inspect its own rolling 30-day usage:
@@ -55,7 +54,6 @@ curl -sS 'https://YOUR_HOST/api/developer/usage' \
 The response includes the key prefix and tier, daily request/success/error counts, and the tier's per-minute ceiling. It never returns the secret or another key's activity. The Developer Portal also provides a password-style key entry field; the key is held only in page memory for that session and is not written to local storage. Use it only on a trusted device over HTTPS, and clear the field when finished.
 
 Daily counters are persisted by key hash and UTC date. They include authenticated requests admitted by the rate limiter; rejected 429 attempts and invalid-key requests are not included. The dashboard request itself is recorded immediately after its response, so it appears on the next refresh. The latest response's `X-RateLimit-Remaining` header is the authoritative remaining count for that request's rate-limit window; the dashboard does not estimate it from daily totals.
-
 
 ## Research API access applications
 
@@ -92,12 +90,14 @@ curl -sS -X PATCH 'https://YOUR_HOST/api/developer/access-requests/REQUEST_ID' \
 
 After approval, an operator may create a separate API key using the CLI instructions above and communicate it through an approved secure channel. Do not send keys in public comments or include them in application notes. The review endpoints expose applicant contact and research details, so restrict the admin secret to authorized operators and rotate it if exposed.
 
-
 ## Service status and operational checks
 
 - `GET /api/status` returns a public operational snapshot: API process status, database connectivity, whether the core country/disease catalogue is populated, process uptime, and basic loaded-row counts.
 - The bilingual dashboard is available at `/{locale}/status` and refreshes automatically every 60 seconds; manual refresh is also available.
-- This is a lightweight process/database check, **not** an external synthetic monitor. It does not probe WHO/GBD upstream services, guarantee data freshness, certify scientific quality, or promise uptime. For independent availability monitoring, probe `/api/status` from an external monitor and alert on non-2xx responses or a `degraded` state.
+- The GitHub Actions workflow `.github/workflows/external-status-probe.yml` independently probes the public web app and API status endpoint from a GitHub-hosted runner every 15 minutes. It can also be started manually from the repository's Actions tab.
+- Each probe run uploads a JSON report artifact retained for 14 days. Failed checks fail the workflow and remain visible in the run logs. This gives a low-cost external signal and short-term evidence history without a paid monitoring provider.
+- Scheduled GitHub Actions runs can be delayed, and an outage can prevent the workflow from uploading a report for that interval. GitHub run history/logs are therefore evidence, not a contractual uptime record or a complete multi-region monitor.
+- These checks do not probe WHO/GBD upstream services, guarantee data freshness, certify scientific quality, or promise uptime.
 
 Example:
 
