@@ -361,8 +361,11 @@ export default function Surveillance() {
                     : T.insufficientHistory}
                   {" · "}{num(series.data.assessment.reporting_quality.observed_weeks, 0)}/{num(series.data.assessment.reporting_quality.window_weeks, 0)} {L === "fa" ? "هفته مشاهده‌شده" : "weeks observed"}
                   {series.data.assessment.reporting_quality.completeness == null ? "" : ` · ${num(series.data.assessment.reporting_quality.completeness * 100, 0)}%`}
+                  {series.data.assessment.reporting_quality.latest_consecutive_missing_weeks > 0
+                    ? ` · ${T.missingWeeks}: ${num(series.data.assessment.reporting_quality.latest_consecutive_missing_weeks, 0)}`
+                    : ""}
                 </span>
-                <span className="small muted">{series.data.assessment.reporting_quality.note}</span>
+                <span className="small muted">{L === "fa" ? series.data.assessment.reporting_quality.note_fa : series.data.assessment.reporting_quality.note}</span>
               </div>
               <SurvChart points={series.data.points} upto={series.data.as_of} forecast={series.data.forecast}
                 labels={{ observed: T.observed, expected: T.expected, upper: T.upper, forecast: T.forecast }} />
