@@ -112,6 +112,11 @@ export default function Surveillance() {
           {iso && series.data && (
             <>
               <h3>{series.data.name} <span className="muted small">{series.data.source.name}</span></h3>
+              {series.data.source.is_synthetic ? (
+                <p className="warn-box small" role="note">{T.syntheticSource}</p>
+              ) : (
+                <p className="muted small">{T.sourceData}: {series.data.source.code}</p>
+              )}
               <p><b>{phaseName(series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
               <SurvChart points={series.data.points} upto={series.data.as_of} forecast={series.data.forecast}
                 labels={{ observed: T.observed, expected: T.expected, upper: T.upper, forecast: T.forecast }} />
