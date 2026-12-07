@@ -201,6 +201,10 @@ Subsequent successful weekly ETL loads append snapshots automatically. The histo
   and record the check before any paid tier. In particular IHME GBD free use is non-commercial, and WHO data terms may
   be non-commercial too: keep the free tier open and get written permission before charging for features built on them.
 
+## Developer API
+
+See [`docs/developer-api.md`](docs/developer-api.md) for API-key setup, rate limits, endpoint examples, Python client methods and data-use safeguards. Interactive reference is served at `/docs`.
+
 ## Safety design
 
 - Every observation stores `data_quality` (reported / estimated / modelled); shown as a badge with explanation.
