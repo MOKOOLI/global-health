@@ -42,6 +42,20 @@ Successful responses include `X-RateLimit-Limit` and `X-RateLimit-Remaining`. A 
 
 The default limiter is in-process and intended for a single API worker. Configure `REDIS_URL` for shared limiting across workers. The Redis limiter currently fails open during a Redis outage; operators should monitor that dependency.
 
+
+## Private usage dashboard
+
+An authenticated key can inspect its own rolling 30-day usage:
+
+```bash
+curl -sS 'https://YOUR_HOST/api/developer/usage' \
+  -H 'X-API-Key: YOUR_KEY'
+```
+
+The response includes the key prefix and tier, daily request/success/error counts, and the tier's per-minute ceiling. It never returns the secret or another key's activity. The Developer Portal also provides a password-style key entry field; the key is held only in page memory for that session and is not written to local storage. Use it only on a trusted device over HTTPS, and clear the field when finished.
+
+Daily counters are persisted by key hash and UTC date. They include authenticated requests admitted by the rate limiter; rejected 429 attempts and invalid-key requests are not included. The dashboard request itself is recorded immediately after its response, so it appears on the next refresh. The latest response's `X-RateLimit-Remaining` header is the authoritative remaining count for that request's rate-limit window; the dashboard does not estimate it from daily totals.
+
 ## Examples
 
 ```bash
