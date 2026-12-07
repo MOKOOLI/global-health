@@ -210,6 +210,22 @@ def test_source_history_requires_two_snapshots_and_tracks_metadata(client):
 
 
 
+def test_source_observatory_aggregates_real_snapshot_timeline(client):
+    response = client.get("/api/surveillance/mpox/sources/observatory")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scope"] == "persisted_real_source_snapshots"
+    assert "not scientific validity" in payload["note"]
+    assert payload["snapshots"] == len(payload["timeline"])
+    assert payload["timeline"]
+    point = payload["timeline"][-1]
+    assert point["sources_reporting"] >= 1
+    assert point["source_country_pairs"] >= 1
+    assert point["observed_points"] >= 1
+    assert point["expected_points"] >= point["observed_points"]
+    assert client.get("/api/surveillance/unknown/sources/observatory").status_code == 404
+
+
 def test_board_and_replay(client):
     b = client.get("/api/surveillance/board").json()
     assert b and b[0]["pattern"]["label"]
