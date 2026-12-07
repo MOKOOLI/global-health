@@ -82,6 +82,9 @@ class SeriesData:
     raw: np.ndarray | None = None
     cache: dict = field(default_factory=dict)  # index -> Assessment
     source_is_synthetic: bool = False
+    source_url: str | None = None
+    source_license: str | None = None
+    source_citation: str | None = None
 
 
 @dataclass
@@ -137,7 +140,8 @@ def load_disease(db: Session, disease: Disease) -> Loaded | None:
             best[c.iso3] = (dates[-1], SeriesData(
                 c.iso3, c.name_en, c.name_fa, c.who_region, src.code, src.name, s.metric, s.unit, s.note,
                 dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw,
-                source_is_synthetic=src.is_synthetic))
+                source_is_synthetic=src.is_synthetic, source_url=src.url,
+                source_license=src.license, source_citation=src.citation))
     ds_start = min((v[1].dates[0] for v in best.values()), default=None)
     loaded = Loaded(disease, {k: v[1] for k, v in best.items()}, O.GENERATION_INTERVALS.get(disease.slug), ds_start)
     _CACHE[disease.id] = (sig, loaded)
@@ -359,6 +363,46 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
 def diseases_with_series(db: Session) -> list[Disease]:
     ids = set(db.scalars(select(SurveillanceSeries.disease_id).distinct()))
     return list(db.scalars(select(Disease).where(Disease.id.in_(ids)).order_by(Disease.name_en))) if ids else []
+
+
+
+def source_profiles(loaded: Loaded) -> list[dict]:
+    """Transparent operational profile per source; not a scientific validity score."""
+    grouped: dict[str, dict] = {}
+    cutoff = today() - timedelta(weeks=25)
+    for sd in loaded.series.values():
+        item = grouped.setdefault(sd.source_code, dict(
+            code=sd.source_code, name=sd.source_name, is_synthetic=sd.source_is_synthetic,
+            url=sd.source_url, license=sd.source_license, citation=sd.source_citation,
+            countries=0, observed_points=0, expected_points=0, latest_observation=None,
+        ))
+        item["countries"] += 1
+        start = max(sd.dates[0], cutoff)
+        indices = [i for i, d in enumerate(sd.dates) if d >= start]
+        item["expected_points"] += len(indices)
+        raw = sd.raw if sd.raw is not None else sd.y
+        observed = [i for i in indices if i < len(raw) and np.isfinite(raw[i])]
+        item["observed_points"] += len(observed)
+        if observed:
+            latest = sd.dates[observed[-1]]
+            current = item["latest_observation"]
+            if current is None or latest.isoformat() > current:
+                item["latest_observation"] = latest.isoformat()
+
+    out = []
+    for item in grouped.values():
+        expected = item["expected_points"]
+        observed = item["observed_points"]
+        latest = date.fromisoformat(item["latest_observation"]) if item["latest_observation"] else None
+        age = weeks_behind_today(latest) if latest else None
+        item["completeness"] = round(observed / expected, 3) if expected else None
+        item["weeks_since_latest"] = age
+        item["freshness_band"] = ("unknown" if age is None else "recent" if age <= 4
+                                  else "delayed" if age <= 12 else "stale")
+        item["provenance_complete"] = bool(item["url"] and item["citation"] and item["license"])
+        item["profile_scope"] = "synthetic" if item["is_synthetic"] else "observed"
+        out.append(item)
+    return sorted(out, key=lambda x: (x["is_synthetic"], x["name"].lower()))
 
 
 def today() -> date:
