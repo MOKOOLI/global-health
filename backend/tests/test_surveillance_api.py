@@ -113,6 +113,23 @@ def test_source_monitoring_is_explicit_and_excludes_synthetic(client):
                for row in payload["sources"])
     assert client.get("/api/surveillance/unknown/monitoring").status_code == 404
 
+def test_source_readiness_is_explainable_and_excludes_synthetic(client):
+    response = client.get("/api/surveillance/mpox/sources/readiness")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scope"] == "observed_sources_only"
+    assert "not scientific validity" in payload["note"]
+    assert payload["weights"] == {"freshness": 0.4, "completeness": 0.4, "provenance": 0.2}
+    assert all(not row["code"].startswith("SYNTH") for row in payload["sources"])
+    row = next(item for item in payload["sources"] if item["code"] == "TEST")
+    assert 0 <= row["operational_readiness_index"] <= 100
+    assert {part["key"] for part in row["components"]} == {"freshness", "completeness", "provenance"}
+    assert row["countries"] >= 4
+    assert client.get("/api/surveillance/unknown/sources/readiness").status_code == 404
+
+
+
+
 
 def test_source_history_requires_two_snapshots_and_tracks_metadata(client):
     first = client.get("/api/surveillance/mpox/sources/history").json()
