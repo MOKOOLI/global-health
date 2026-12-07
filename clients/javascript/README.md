@@ -23,8 +23,17 @@ try {
 }
 ```
 
-Available helpers: `meta()`, `countries(query)`, `diseases(query)`, `ask(question, lang)`, `surveillanceStatus(slug, query)`, `dataFreshness()`, `ageStandardise(payload)`, `developerUsage()`, and `applyForResearchAccess(application)`.
+Available helpers: `meta()`, `countries(query)`, `diseases(query)`, `ask(question, lang)`, `surveillanceStatus(slug, query)`, `dataFreshness()`, `dataQuality(query)`, `ageStandardise(payload)`, `developerUsage()`, and `applyForResearchAccess(application)`.
 
 The API key is optional for public read access and required for higher-tier access and the private usage endpoint. Keep keys on a trusted server. The research application helper submits a request only; it does not issue a key or guarantee approval.
 
 The client does not retry automatically. Respect `Retry-After` on HTTP 429 and use exponential backoff for transient network/server failures. Check each source's licence and preserve provenance in derived products.
+
+Quality screening example:
+
+```js
+const report = await atlas.dataQuality({ limit: 50000 });
+console.log(report.summary.issues_by_type);
+```
+
+Quality flags are non-destructive review signals, not proof that a source observation is wrong. The endpoint excludes synthetic data and reports when its scan limit truncates coverage.
