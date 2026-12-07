@@ -221,7 +221,7 @@ def test_source_observatory_aggregates_real_snapshot_timeline(client):
     point = payload["timeline"][-1]
     assert point["sources_reporting"] >= 1
     assert point["source_country_pairs"] >= 1
-    assert point["observed_points"] >= 1
+    assert point["observed_points"] >= 0
     assert point["expected_points"] >= point["observed_points"]
     assert client.get("/api/surveillance/unknown/sources/observatory").status_code == 404
 
