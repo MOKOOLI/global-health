@@ -75,6 +75,21 @@ class Source(Base):
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class SourceSchedule(Base):
+    """Optional, curator-defined publication cadence for a source."""
+    __tablename__ = "source_schedule"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), unique=True, index=True)
+    cadence_days: Mapped[int] = mapped_column(Integer)
+    grace_days: Mapped[int] = mapped_column(Integer, default=14)
+    cadence_label: Mapped[str] = mapped_column(String(40), default="custom")
+    reference_url: Mapped[str | None] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    source: Mapped[Source] = relationship()
+
+
 class Indicator(Base):
     __tablename__ = "indicator"
 
