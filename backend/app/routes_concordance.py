@@ -41,7 +41,7 @@ def concordance_candidates(
         .join(Source, Source.id == Indicator.source_id)
         .join(Disease, Disease.id == Indicator.disease_id)
         .where(Source.is_synthetic.is_(False), Indicator.disease_id.is_not(None))
-        .order_by(Observation.year.desc(), Observation.country_iso3)
+        .order_by(Observation.year.desc(), Observation.country_iso3, Source.code, Indicator.id)
         .limit(limit)
     )
     if country:
@@ -59,10 +59,14 @@ def concordance_candidates(
 
     candidates = []
     for key, members in groups.items():
-        by_source = {}
+        # Keep distinct indicators even when they originate from the same provider.
+        # Collapsing to one row per source would hide legitimate multi-indicator
+        # candidates and make the result depend on database row ordering.
+        by_indicator = {}
         for row in members:
-            by_source.setdefault(row["source_code"], row)
-        if len(by_source) < 2:
+            by_indicator.setdefault((row["source_code"], row["indicator_id"]), row)
+        source_count = len({row["source_code"] for row in by_indicator.values()})
+        if source_count < 2:
             continue
         first = members[0]
         candidates.append({
@@ -86,9 +90,9 @@ def concordance_candidates(
                     "value": row["value"], "low": row["low"], "high": row["high"],
                     "data_quality": row["data_quality"],
                 }
-                for row in sorted(by_source.values(), key=lambda item: item["source_code"])
+                for row in sorted(by_indicator.values(), key=lambda item: (item["source_code"], item["indicator_id"]))
             ],
-            "source_count": len(by_source),
+            "source_count": source_count,
             "alignment_basis": [
                 "shared disease identifier", "shared measure", "identical unit",
                 "same country and year", "same sex and age group",
