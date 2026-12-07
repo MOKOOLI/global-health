@@ -149,6 +149,14 @@ def monitoring(slug: str, db: Session = Depends(get_db)):
     return dict(disease=slug, **SV.source_monitoring(_loaded(db, slug)))
 
 
+@router.get("/{slug}/sources/readiness")
+def source_readiness(slug: str, db: Session = Depends(get_db)):
+    """Explainable operational readiness; not scientific source validation."""
+    return dict(disease=slug, as_of=SV.dataset_as_of(_loaded(db, slug)).isoformat(),
+                **SV.source_operational_readiness(_loaded(db, slug)))
+
+
+
 @router.get("/{slug}/sources/history")
 def source_history(slug: str, limit: int = 20, db: Session = Depends(get_db)):
     """Compare persisted source snapshots; synthetic sources are intentionally omitted."""
