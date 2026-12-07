@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+from time import monotonic
 
 from sqlalchemy import select
 
@@ -10,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from . import apikeys
 from .db import SessionLocal, init_db
-from .models import ApiKey, ApiUsageDaily
+from .models import ApiKey, ApiUsageDaily, ApiPerformanceDaily
 from .routes import router
 from .routes_extra import router as extra_router
 from .routes_feeds import router as feeds_router
@@ -99,6 +100,116 @@ async def security_headers(request: Request, call_next):
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return response
 
+
+
+
+@app.middleware("http")
+async def api_performance_metrics(request: Request, call_next):
+    """Persist coarse daily latency aggregates without recording query strings, IPs or payloads."""
+    if not request.url.path.startswith("/api/") or request.url.path == "/api/metrics/performance" or request.method == "OPTIONS":
+        return await call_next(request)
+    started = monotonic()
+    response = await call_next(request)
+    elapsed_ms = round((monotonic() - started) * 1000, 2)
+    route_obj = request.scope.get("route")
+    route = (getattr(route_obj, "path", None) or "unmatched")[:180]
+    method = request.method[:8]
+    today = datetime.utcnow().date()
+    try:
+        with SessionLocal() as db:
+            row = db.scalar(select(ApiPerformanceDaily).where(
+                ApiPerformanceDaily.route == route,
+                ApiPerformanceDaily.method == method,
+                ApiPerformanceDaily.usage_date == today,
+            ))
+            if row is None:
+                row = ApiPerformanceDaily(
+                    route=route, method=method, usage_date=today,
+                    request_count=0, server_error_count=0, total_latency_ms=0,
+                    max_latency_ms=0, le_100_ms=0, le_300_ms=0,
+                    le_1000_ms=0, gt_1000_ms=0,
+                )
+                db.add(row)
+            row.request_count += 1
+            row.server_error_count += int(response.status_code >= 500)
+            row.total_latency_ms += elapsed_ms
+            row.max_latency_ms = max(row.max_latency_ms, elapsed_ms)
+            if elapsed_ms <= 100:
+                row.le_100_ms += 1
+            elif elapsed_ms <= 300:
+                row.le_300_ms += 1
+            elif elapsed_ms <= 1000:
+                row.le_1000_ms += 1
+            else:
+                row.gt_1000_ms += 1
+            db.commit()
+    except Exception:  # noqa: BLE001
+        import logging
+        logging.getLogger(__name__).exception("API performance metric could not be persisted")
+    return response
+
+
+@app.get("/api/metrics/performance")
+def api_performance(days: int = 7):
+    """Public, aggregated API performance view; route templates only, no user-level telemetry."""
+    if days not in (1, 7, 30):
+        raise HTTPException(422, "days must be 1, 7, or 30")
+    since = datetime.utcnow().date() - timedelta(days=days - 1)
+    with SessionLocal() as db:
+        rows = list(db.scalars(
+            select(ApiPerformanceDaily)
+            .where(ApiPerformanceDaily.usage_date >= since)
+            .order_by(ApiPerformanceDaily.route, ApiPerformanceDaily.usage_date)
+        ))
+    grouped = {}
+    for row in rows:
+        key = (row.method, row.route)
+        item = grouped.setdefault(key, {
+            "method": row.method, "route": row.route, "requests": 0,
+            "server_errors": 0, "total_latency_ms": 0.0, "max_latency_ms": 0.0,
+            "le_100_ms": 0, "le_300_ms": 0, "le_1000_ms": 0, "gt_1000_ms": 0,
+        })
+        item["requests"] += row.request_count
+        item["server_errors"] += row.server_error_count
+        item["total_latency_ms"] += row.total_latency_ms
+        item["max_latency_ms"] = max(item["max_latency_ms"], row.max_latency_ms)
+        for field in ("le_100_ms", "le_300_ms", "le_1000_ms", "gt_1000_ms"):
+            item[field] += getattr(row, field)
+    endpoints = []
+    total_requests = total_errors = 0
+    weighted_latency = 0.0
+    for item in grouped.values():
+        n = item["requests"]
+        item["average_latency_ms"] = round(item["total_latency_ms"] / n, 2) if n else 0
+        item["error_rate_percent"] = round(100 * item["server_errors"] / n, 2) if n else 0
+        target = max(1, int(n * 0.95 + 0.999))
+        cumulative = 0
+        estimate = ">1000"
+        for field, label in (("le_100_ms", "100"), ("le_300_ms", "300"), ("le_1000_ms", "1000")):
+            cumulative += item[field]
+            if cumulative >= target:
+                estimate = label
+                break
+        item["p95_latency_bucket_ms"] = estimate
+        item.pop("total_latency_ms")
+        for field in ("le_100_ms", "le_300_ms", "le_1000_ms", "gt_1000_ms"):
+            item.pop(field)
+        endpoints.append(item)
+        total_requests += n
+        total_errors += item["server_errors"]
+        weighted_latency += n * item["average_latency_ms"]
+    endpoints.sort(key=lambda x: (x["average_latency_ms"], x["requests"]), reverse=True)
+    return {
+        "period_days": days,
+        "totals": {
+            "requests": total_requests,
+            "server_errors": total_errors,
+            "error_rate_percent": round(100 * total_errors / total_requests, 2) if total_requests else 0,
+            "average_latency_ms": round(weighted_latency / total_requests, 2) if total_requests else 0,
+        },
+        "endpoints": endpoints[:30],
+        "methodology": "Daily aggregates by HTTP route template and method. p95 is a coarse bucket estimate (100/300/1000 ms), not an exact percentile. 5xx responses are counted as server errors. No IP addresses, query strings, request bodies or API keys are stored.",
+    }
 
 
 @app.get("/api/developer/usage")
