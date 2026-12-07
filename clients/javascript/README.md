@@ -23,7 +23,7 @@ try {
 }
 ```
 
-Available helpers: `meta()`, `countries(query)`, `diseases(query)`, `ask(question, lang)`, `surveillanceStatus(slug, query)`, `ageStandardise(payload)`, `developerUsage()`, and `applyForResearchAccess(application)`.
+Available helpers: `meta()`, `countries(query)`, `diseases(query)`, `ask(question, lang)`, `surveillanceStatus(slug, query)`, `dataFreshness()`, `ageStandardise(payload)`, `developerUsage()`, and `applyForResearchAccess(application)`.
 
 The API key is optional for public read access and required for higher-tier access and the private usage endpoint. Keep keys on a trusted server. The research application helper submits a request only; it does not issue a key or guarantee approval.
 
