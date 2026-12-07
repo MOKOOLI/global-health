@@ -225,7 +225,7 @@ def data_quality(
                 flag("invalid_interval", "Lower bound exceeds upper bound.")
             elif row.value < row.low or row.value > row.high:
                 flag("value_outside_interval", "Point estimate falls outside its supplied interval.")
-        grouped[(row.country_iso3, row.indicator_id)].append(row)
+        grouped[(row.country_iso3, row.indicator_id, row.sex, row.age_group)].append(row)
 
     for series_rows in grouped.values():
         if len(series_rows) < 5:
@@ -235,7 +235,7 @@ def data_quality(
         spread = q3 - q1
         if spread <= 0:
             continue
-        lower, upper = q1 - 3 * spread, q3 + 3 * spread
+        lower, upper = q1 - 1.5 * spread, q3 + 1.5 * spread
         for row in series_rows:
             if row.value < lower or row.value > upper:
                 counts["statistical_outlier"] += 1
@@ -254,7 +254,7 @@ def data_quality(
         "summary": {"issues_by_type": counts, "total_flagged": sum(counts.values()),
                     "issue_examples_returned": len(issues), "examples_capped_at": 100},
         "issues": issues,
-        "methodology": "Screening is non-destructive. Domain and interval checks use declared units and supplied bounds. Statistical outliers are screened within each country-indicator series using a conservative 3×IQR fence and only when at least five observations are present. Flags require human/source review; they do not prove an observation is wrong. Synthetic sources are excluded. The scan is capped and reports truncation.",
+        "methodology": "Screening is non-destructive. Domain and interval checks use declared units and supplied bounds. Statistical outliers are screened within each country-indicator series using the conventional 1.5×IQR fence and only when at least five observations are present. Flags require human/source review; they do not prove an observation is wrong. Synthetic sources are excluded. The scan is capped and reports truncation.",
         "limitations": "Duplicate natural keys are prevented by the database uniqueness constraint; this endpoint does not claim to detect upstream duplicates that were rejected before ingestion. Cross-source disagreement and source-specific plausibility ranges are not inferred.",
     }
 
