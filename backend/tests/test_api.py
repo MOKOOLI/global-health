@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Country, Indicator, Observation, Source, SourceSchedule  # noqa: E402
-from sqlalchemy import select  # noqa: E402
+from sqlalchemy import func, select  # noqa: E402
 from etl.demo import load_demo  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
 
@@ -80,6 +80,55 @@ def test_data_freshness_separates_retrieval_age_from_data_year_and_excludes_synt
     assert item["cadence"]["expected_interval_days"] == 30
     assert not any(x["indicator_code"] == "demo-tuberculosis-incidence" for x in body["indicators"])
     assert "observation year" in body["methodology"]
+
+def test_data_quality_flags_domain_errors_and_extreme_values_without_mutating_data(client):
+    with SessionLocal() as db:
+        country = db.scalar(select(Country))
+        source = Source(
+            code="quality-screen-test-source", name="Quality screen test source",
+            url="https://example.org", is_synthetic=False,
+        )
+        db.add(source)
+        db.flush()
+        count_indicator = Indicator(
+            code="quality-screen-count", source_id=source.id,
+            measure="incidence", unit="count", name_en="Quality screen count",
+        )
+        percent_indicator = Indicator(
+            code="quality-screen-percent", source_id=source.id,
+            measure="coverage", unit="percent", name_en="Quality screen percent",
+        )
+        db.add_all([count_indicator, percent_indicator])
+        db.flush()
+        for year, value in zip(range(2010, 2018), [8, 9, 10, 11, 12, 13, 14, 1000]):
+            db.add(Observation(
+                country_iso3=country.iso3, indicator_id=count_indicator.id,
+                year=year, sex="ALL", age_group="ALL", value=float(value),
+                data_quality="reported",
+            ))
+        db.add(Observation(
+            country_iso3=country.iso3, indicator_id=percent_indicator.id,
+            year=2020, sex="ALL", age_group="ALL", value=150.0,
+            low=0.0, high=100.0, data_quality="reported",
+        ))
+        db.commit()
+
+    before = None
+    with SessionLocal() as db:
+        before = db.scalar(select(func.count(Observation.id)))
+    response = client.get("/api/data-quality")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["summary"]["issues_by_type"]["statistical_outlier"] >= 1
+    assert body["summary"]["issues_by_type"]["percentage_out_of_range"] >= 1
+    assert body["summary"]["issues_by_type"]["value_outside_interval"] >= 1
+    assert any(issue["indicator_code"] == "quality-screen-count" and issue["type"] == "statistical_outlier"
+               for issue in body["issues"])
+    assert body["scope"]["truncated"] is False
+    with SessionLocal() as db:
+        after = db.scalar(select(func.count(Observation.id)))
+    assert after == before
+
 
 def test_meta_flags_synthetic(client):
     m = client.get("/api/meta").json()
