@@ -10,6 +10,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import Indicator, Observation  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from etl.demo import load_demo  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
 
@@ -53,6 +55,38 @@ def test_map_trend_ranking(client):
     r = client.get(f"/api/indicators/{code}/ranking", params={"limit": 5}).json()
     assert [x["rank"] for x in r["rows"]] == [1, 2, 3, 4, 5]
     assert r["rows"][0]["value"] >= r["rows"][1]["value"]
+
+
+def test_age_group_filter_and_trend_metadata(client):
+    code = "demo-tuberculosis-incidence"
+    base = client.get(f"/api/indicators/{code}/map").json()
+    iso = base["data"][0]["iso3"]
+    with SessionLocal() as db:
+        indicator = db.scalar(select(Indicator).where(Indicator.code == code))
+        db.add(Observation(
+            country_iso3=iso,
+            indicator_id=indicator.id,
+            year=base["year"],
+            sex="ALL",
+            age_group="ASR",
+            value=12.34,
+            low=10.0,
+            high=14.0,
+            data_quality="modeled",
+        ))
+        db.commit()
+
+    asr_map = client.get(f"/api/indicators/{code}/map", params={"age": "ASR"}).json()
+    assert asr_map["n"] == 1
+    assert asr_map["data"][0]["value"] == pytest.approx(12.34)
+    assert "ASR" in asr_map["age_groups"]
+
+    trend = client.get(
+        f"/api/indicators/{code}/trend",
+        params={"countries": iso, "age": "ASR"},
+    ).json()
+    assert "ASR" in trend["age_groups"]
+    assert trend["series"][0]["points"][0]["value"] == pytest.approx(12.34)
 
 
 def test_unknown_indicator_404(client):
