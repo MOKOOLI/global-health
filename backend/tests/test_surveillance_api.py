@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app import surveillance as SV  # noqa: E402
 from etl import surveillance as S  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
 
@@ -78,7 +79,7 @@ def test_aggregate_pattern_excludes_synthetic_series():
         dict(iso3="USA", who_region="AMR", phase="epidemic", trend="rising", stale=False,
              source_is_synthetic=True),
     ]
-    result = S.pattern(rows)
+    result = SV.pattern(rows)
     assert result["n_reporting"] == 1
     assert result["n_epidemic"] == 1
 
