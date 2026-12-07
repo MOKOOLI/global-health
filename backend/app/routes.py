@@ -103,6 +103,55 @@ def service_status(db: Session = Depends(get_db)):
     }
 
 
+@router.get("/data-freshness")
+def data_freshness(db: Session = Depends(get_db)):
+    """Report source ingestion recency separately from the observation year; synthetic rows are excluded."""
+    now = datetime.utcnow()
+    rows = db.execute(
+        select(
+            Source.code.label("source_code"),
+            Source.name.label("source_name"),
+            Indicator.code.label("indicator_code"),
+            Indicator.name_en.label("indicator_name"),
+            func.max(Observation.retrieved_at).label("last_retrieved_at"),
+            func.max(Observation.year).label("latest_data_year"),
+            func.count(Observation.id).label("observation_count"),
+        )
+        .join(Indicator, Indicator.source_id == Source.id)
+        .join(Observation, Observation.indicator_id == Indicator.id)
+        .where(Source.is_synthetic.is_(False))
+        .group_by(Source.code, Source.name, Indicator.code, Indicator.name_en)
+        .order_by(Source.name, Indicator.name_en)
+    ).all()
+
+    items = []
+    for row in rows:
+        retrieved = row.last_retrieved_at
+        age_days = max(0, (now - retrieved).days) if retrieved else None
+        freshness = "unknown" if age_days is None else "fresh" if age_days <= 30 else "aging" if age_days <= 90 else "stale"
+        items.append({
+            "source_code": row.source_code,
+            "source_name": row.source_name,
+            "indicator_code": row.indicator_code,
+            "indicator_name": row.indicator_name,
+            "last_retrieved_at": retrieved.isoformat() + "Z" if retrieved else None,
+            "retrieval_age_days": age_days,
+            "retrieval_status": freshness,
+            "latest_data_year": row.latest_data_year,
+            "observation_count": row.observation_count,
+        })
+
+    counts = {state: sum(item["retrieval_status"] == state for item in items)
+              for state in ("fresh", "aging", "stale", "unknown")}
+    return {
+        "checked_at": now.isoformat() + "Z",
+        "summary": {"indicators": len(items), **counts},
+        "indicators": items,
+        "methodology": "Retrieval freshness is based on the latest retrieved_at timestamp, not the observation year. Latest data year is shown separately and does not by itself establish source update frequency. Synthetic sources are excluded.",
+        "thresholds_days": {"fresh_max": 30, "aging_max": 90},
+    }
+
+
 @router.get("/health")
 def health(db: Session = Depends(get_db)):
     n = db.scalar(select(func.count()).select_from(Observation))
