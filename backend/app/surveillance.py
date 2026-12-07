@@ -229,7 +229,8 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
             who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=stale,
             last_week=a.last_week.isoformat() if a.last_week else None, last_value=a.last_value,
             expected=a.expected, upper=a.upper, ratio=a.ratio, score=a.score,
-            growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,\n            reporting_quality=reporting_quality(sd, i),
+            growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,
+            reporting_quality=reporting_quality(sd, i),
             source=sd.source_code, source_is_synthetic=sd.source_is_synthetic,
             intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
         ))
