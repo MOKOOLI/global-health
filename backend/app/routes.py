@@ -152,8 +152,8 @@ def indicator_map(code: str, year: int | None = None, sex: str = "ALL", age: str
     )))
     # If an indicator has no all-ages stratum, prefer an explicitly labelled ASR
     # rather than returning an empty map. The chosen stratum is returned to the UI.
-    if age not in ages and age == "ALL" and "ASR" in ages:
-        age = "ASR"
+    if age not in ages and ages:
+        age = "ALL" if "ALL" in ages else "ASR" if "ASR" in ages else ages[0]
     years = years_available(db, ind.id, sex, age)
     if not years:
         raise HTTPException(404, "No data for this selection")
