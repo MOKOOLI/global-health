@@ -59,7 +59,8 @@ export class GlobalHealthAtlas {
   ageStandardise(payload) {
     return this.request("tools/age-standardise", { method: "POST", body: payload });
   }
-  dataFreshness() { return this.request("data-freshness"); }\n  developerUsage() {
+  dataFreshness() { return this.request("data-freshness"); }
+  developerUsage() {
     if (!this.apiKey) throw new Error("developerUsage requires an API key");
     return this.request("developer/usage");
   }
