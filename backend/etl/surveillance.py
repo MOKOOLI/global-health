@@ -175,7 +175,56 @@ def write_weekly(
             n_rows += len(weeks)
             n_series += 1
         run.rows = n_rows
+        if n_rows:
+            record_source_snapshot(db, disease.id, src.id)
     return dict(series=n_series, rows=n_rows, skipped_unknown_countries=sorted(set(skipped))[:20])
+
+
+def record_source_snapshot(db: Session, disease_id: int, source_id: int) -> dict:
+    """Persist an auditable source baseline after a successful ETL load."""
+    import hashlib
+
+    from app.models import Source, SurveillanceSourceSnapshot
+
+    source = db.get(Source, source_id)
+    series = list(db.scalars(select(SurveillanceSeries).where(
+        SurveillanceSeries.disease_id == disease_id,
+        SurveillanceSeries.source_id == source_id,
+    )))
+    if source is None or not series:
+        return {"recorded": False, "reason": "no_source_series"}
+
+    country_count = len({item.country_iso3 for item in series})
+    observed_points = expected_points = 0
+    latest = None
+    for item in series:
+        weeks = list(db.scalars(select(SurveillanceWeekly).where(
+            SurveillanceWeekly.series_id == item.id
+        ).order_by(SurveillanceWeekly.week_start)))
+        if not weeks:
+            continue
+        first, last = weeks[0].week_start, weeks[-1].week_start
+        expected_points += ((last - first).days // 7) + 1
+        observed_points += len(weeks)
+        if latest is None or last > latest:
+            latest = last
+
+    completeness = round(observed_points / expected_points, 4) if expected_points else None
+    fingerprint_payload = "|".join([
+        source.code or "", source.name or "", source.url or "",
+        source.license or "", source.citation or "",
+    ])
+    fingerprint = hashlib.sha256(fingerprint_payload.encode("utf-8")).hexdigest()
+    db.add(SurveillanceSourceSnapshot(
+        disease_id=disease_id, source_id=source_id, country_count=country_count,
+        observed_points=observed_points, expected_points=expected_points,
+        latest_observation=latest, completeness=completeness,
+        metadata_fingerprint=fingerprint, is_synthetic=bool(source.is_synthetic),
+    ))
+    db.flush()
+    return {"recorded": True, "countries": country_count, "observed_points": observed_points}
+
+
 
 
 # ------------------------------------------------------------------------ JHU COVID (cumulative -> weekly)
