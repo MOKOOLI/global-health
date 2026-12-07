@@ -54,6 +54,8 @@ export default function StatusDashboard() {
       setData(result);
       try { setPerformance(await api<PerformanceResponse>("/metrics/performance?days=7")); }
       catch { setPerformance(null); }
+      try { setFreshness(await api<FreshnessResponse>("/data-freshness")); }
+      catch { setFreshness(null); }
       setCheckedAt(new Date());
     } catch (e) {
       setError(e instanceof Error ? e.message : (fa ? "دریافت وضعیت سرویس ناموفق بود." : "Could not retrieve service status."));
