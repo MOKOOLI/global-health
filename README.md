@@ -204,6 +204,8 @@ Subsequent successful weekly ETL loads append snapshots automatically. The histo
 ## Developer API
 
 - Public operational status: `GET /api/status`; bilingual dashboard: `/fa/status` and `/en/status`. It checks API process/database connectivity and catalogue presence, not upstream provider availability or scientific data quality.
+- Data freshness intelligence: `GET /api/data-freshness` separates ingestion recency from observation year and supports curator-defined source release cadence.
+- Data quality intelligence: `GET /api/data-quality` screens non-synthetic observations for domain violations, invalid intervals and statistical outliers. Flags are non-destructive review signals, not automatic data rejection.
 
 See [`docs/developer-api.md`](docs/developer-api.md) for API-key setup, rate limits, endpoint examples, research-access applications and data-use safeguards. Lightweight clients: [Python](clients/python/ghatlas.py) and [JavaScript](clients/javascript/README.md). Interactive reference is served at `/docs`.
 
