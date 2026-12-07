@@ -23,6 +23,7 @@ export default function Surveillance() {
   const sourceProfiles = useApi<SourceProfilesResp>(slug ? `/surveillance/${slug}/sources` : null);
   const sourceMonitoring = useApi<SourceMonitoringResp>(slug ? `/surveillance/${slug}/monitoring` : null);
   const sourceHistory = useApi<SourceHistoryResp>(slug ? `/surveillance/${slug}/sources/history` : null);
+  const sourceReadiness = useApi<SourceReadinessResp>(slug ? `/surveillance/${slug}/sources/readiness` : null);
 
   useEffect(() => {
     if (slug || !diseases.data?.length) return;
@@ -158,6 +159,53 @@ export default function Surveillance() {
         </section>
       )}
 
+
+
+      {sourceReadiness.data && (
+        <section className="source-readiness" aria-labelledby="source-readiness-title">
+          <div className="source-monitoring-head">
+            <h2 id="source-readiness-title">{L === "fa" ? "هوشمندی آمادگی عملیاتی منابع" : "Source operational readiness"}</h2>
+            <span className="small muted">{L === "fa" ? "فقط منابع مشاهده‌ای" : "Observed sources only"}</span>
+          </div>
+          <p className="small muted">{L === "fa"
+            ? "این شاخص یک ارزیابی عملیاتی توضیح‌پذیر است، نه اعتبار علمی یا دقت منبع. تعداد کشورها جداگانه نمایش داده می‌شود و در امتیاز دخالت ندارد."
+            : sourceReadiness.data.note}</p>
+          <div className="source-readiness-grid">
+            {sourceReadiness.data.sources.map((source) => (
+              <article className="source-readiness-card" key={source.code}>
+                <div className="source-profile-head">
+                  <strong>{source.name}</strong>
+                  <span className={`readiness-band band-${source.band}`}>
+                    {source.operational_readiness_index == null ? "–" : `${num(source.operational_readiness_index, 0)}/100`}
+                  </span>
+                </div>
+                <div className="readiness-track" role="img" aria-label={L === "fa" ? "شاخص آمادگی عملیاتی" : "Operational readiness index"}>
+                  <span style={{ width: `${source.operational_readiness_index ?? 0}%` }} />
+                </div>
+                <div className="small muted">
+                  {L === "fa" ? "پوشش کشورها: " : "Country coverage: "}{num(source.countries, 0)}
+                  {" · "}{L === "fa" ? "آخرین مشاهده: " : "Latest observation: "}{source.latest_observation ?? "–"}
+                </div>
+                <div className="readiness-components">
+                  {source.components.map((part) => (
+                    <div key={part.key}>
+                      <span>{L === "fa"
+                        ? ({ freshness: "تازگی", completeness: "کامل‌بودن", provenance: "مستندات" } as Record<string, string>)[part.key]
+                        : part.label}</span>
+                      <strong>{part.score == null ? "–" : `${num(part.score, 0)}%`}</strong>
+                    </div>
+                  ))}
+                </div>
+                <span className="small muted">{L === "fa"
+                  ? ({ strong: "وضعیت عملیاتی مطلوب", moderate: "نیازمند پایش", limited: "نیازمند بررسی", not_assessable: "اطلاعات ناکافی" } as Record<string, string>)[source.band]
+                  : ({ strong: "Strong operational readiness", moderate: "Monitor", limited: "Review needed", not_assessable: "Insufficient information" } as Record<string, string>)[source.band]}</span>
+              </article>
+            ))}
+          </div>
+          <p className="small muted">{L === "fa" ? "منابع آزمایشی حذف‌شده: " : "Synthetic sources excluded: "}
+            {num(sourceReadiness.data.excluded_synthetic_sources, 0)}</p>
+        </section>
+      )}
 
       {sourceHistory.data && (
         <section className="source-history" aria-labelledby="source-history-title">
