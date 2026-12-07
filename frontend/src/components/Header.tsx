@@ -112,6 +112,7 @@ export default function Header() {
       { href: "review-workflow", label: locale === "fa" ? "بازبینی علمی" : "Scientific review" },
       { href: "collaboration", label: locale === "fa" ? "همکاری علمی" : "Collaboration" },
       { href: "evidence-tracker", label: locale === "fa" ? "ردیاب شواهد" : "Evidence tracker" },
+      { href: "concordance", label: locale === "fa" ? "آزمایشگاه تطبیق بین‌منبعی" : "Cross-source concordance" },
     ] },
     { id: "data", label: locale === "fa" ? "داده و منابع" : "Data & sources", items: [
       { href: "data", label: locale === "fa" ? "داده و API" : "Data & API" },
@@ -125,13 +126,13 @@ export default function Header() {
     ] },
     { id: "resilience", label: locale === "fa" ? "تاب‌آوری" : "Resilience", items: [
       { href: "resilience", label: locale === "fa" ? "مرکز تاب‌آوری و پدافند غیرعامل" : "Resilience & passive defense center" },
-      { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
+      { href: "ops", label: locale === "fa" ? "مرکز عملیات اطلس" : "Atlas operations" },
+      { href: "status", label: locale === "fa" ? "وضعیت سرویس و API" : "Service status" },
     ] },
     { id: "about", label: locale === "fa" ? "درباره اطلس" : "About", items: [
       { href: "about", label: t("nav_about") },
       { href: "contribute", label: locale === "fa" ? "مشارکت و گزارش خطا" : "Contribute & report" },
       { href: "trust", label: locale === "fa" ? "اعتماد و حریم خصوصی" : "Trust & privacy" },
-      { href: "ops", label: locale === "fa" ? "وضعیت و عملیات اطلس" : "Atlas operations" },
     ] },
   ];
 
@@ -172,7 +173,6 @@ export default function Header() {
                   type="button"
                   className={active ? "nav-trigger is-active" : "nav-trigger"}
                   key={group.id}
-                  aria-haspopup="true"
                   aria-expanded={expanded}
                   aria-controls="primary-nav-panel"
                   onPointerEnter={(event) => {
@@ -186,11 +186,10 @@ export default function Header() {
             })}
           </div>
           {openGroup && (
-            <div className="nav-panel nav-mega-panel" id="primary-nav-panel" role="menu" aria-label={groups.find((g) => g.id === openGroup)?.label}>
+            <div className="nav-panel nav-mega-panel" id="primary-nav-panel" aria-label={groups.find((g) => g.id === openGroup)?.label}>
               {groups.find((g) => g.id === openGroup)?.items.map((item) => (
                 <Link
                   key={item.href}
-                  role="menuitem"
                   href={`/${locale}/${item.href}`}
                   onClick={() => setOpenGroup(null)}
                   aria-current={isActive(item.href) ? "page" : undefined}

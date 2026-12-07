@@ -1,15 +1,19 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+import hmac
+
+from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy import select
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from . import llm
 from . import surveillance as SV
 from .db import get_db
-from .models import Country, Disease
+from .models import Country, Disease, SourceAlertAudit
+from .config import settings
 
 router = APIRouter(prefix="/api/surveillance")
 
@@ -128,6 +132,251 @@ def status(slug: str, as_of: str | None = None, lang: str = "en", db: Session = 
         dataset_end=end.isoformat(), weeks_behind_today=SV.weeks_behind_today(end),
         pattern=_pattern_out(SV.pattern(st)), rows=st,
         generation_interval=dict(mean=L.gi[0], sd=L.gi[1]) if L.gi else None,
+    )
+
+
+@router.get("/{slug}/sources")
+def sources(slug: str, db: Session = Depends(get_db)):
+    """Operational source profile: freshness, observed-point completeness and provenance."""
+    L = _loaded(db, slug)
+    return dict(
+        disease=slug,
+        as_of=SV.dataset_as_of(L).isoformat(),
+        note=("Operational metadata only; not a scientific validity or source-reliability score."),
+        sources=SV.source_profiles(L),
+    )
+
+
+@router.get("/{slug}/monitoring")
+def monitoring(slug: str, db: Session = Depends(get_db)):
+    """Operational source checks based on the current snapshot, excluding synthetic sources."""
+    return dict(disease=slug, **SV.source_monitoring(_loaded(db, slug)))
+
+
+@router.get("/{slug}/sources/readiness")
+def source_readiness(slug: str, db: Session = Depends(get_db)):
+    """Explainable operational readiness; not scientific source validation."""
+    return dict(disease=slug, as_of=SV.dataset_as_of(_loaded(db, slug)).isoformat(),
+                **SV.source_operational_readiness(_loaded(db, slug)))
+
+
+
+@router.get("/{slug}/sources/alerts")
+def source_alerts(slug: str, db: Session = Depends(get_db)):
+    """Read-only, deterministic operational alerts derived from current checks and saved snapshots."""
+    import hashlib
+
+    loaded = _loaded(db, slug)
+    monitoring_data = SV.source_monitoring(loaded)
+    history_data = source_history(slug, 20, db)
+    alerts = []
+
+    def add_alert(source_code: str, source_name: str, code: str, severity: str,
+                  message: str, evidence: dict, observed_at: str):
+        stable = hashlib.sha256(
+            f"{slug}:{source_code}:{code}:{observed_at}".encode("utf-8")
+        ).hexdigest()[:16]
+        alerts.append(dict(alert_id=stable, source_code=source_code, source_name=source_name,
+            code=code, severity=severity, status="active", message=message,
+            observed_at=observed_at, evidence=evidence))
+
+    for source in monitoring_data["sources"]:
+        for flag in source["flags"]:
+            add_alert(source["code"], source["name"], flag["code"], flag["severity"],
+                flag["message"], {"countries": source["countries"], "completeness": source["completeness"],
+                "freshness_band": source["freshness_band"]}, monitoring_data["as_of"])
+
+    for source in history_data["sources"]:
+        if not source["has_baseline"] or not source["snapshots"]:
+            continue
+        latest = source["snapshots"][0]
+        for change in source["changes"]:
+            code = change["code"]
+            if code == "country_coverage_change" and (change.get("delta") or 0) < 0:
+                message = "Observed country coverage decreased compared with the previous successful snapshot."
+            elif code == "completeness_change" and (change.get("delta") or 0) < 0:
+                message = "Observed weekly-point completeness decreased compared with the previous successful snapshot."
+            elif code == "source_metadata_changed":
+                message = "Source URL, licence, citation or identity metadata changed since the previous snapshot."
+            else:
+                continue
+            add_alert(source["code"], source["name"], code, change["severity"], message,
+                {"delta": change.get("delta"), "countries": latest["countries"],
+                 "completeness": latest["completeness"], "latest_observation": latest["latest_observation"]},
+                latest["captured_at"])
+
+    alerts.sort(key=lambda item: (item["severity"] != "warning", item["observed_at"]))
+    if alerts:
+        audit_rows = db.scalars(
+            select(SourceAlertAudit).where(
+                SourceAlertAudit.alert_id.in_([item["alert_id"] for item in alerts])
+            ).order_by(SourceAlertAudit.created_at.desc())
+        ).all()
+        latest_by_alert = {}
+        history_by_alert = {}
+        for event in audit_rows:
+            history_by_alert.setdefault(event.alert_id, []).append(dict(
+                action=event.action, actor=event.actor, note=event.note,
+                created_at=event.created_at.isoformat(),
+            ))
+            latest_by_alert.setdefault(event.alert_id, event)
+        for item in alerts:
+            latest = latest_by_alert.get(item["alert_id"])
+            item["status"] = latest.action + "d" if latest and latest.action in ("acknowledge", "resolve") else "active"
+            if latest and latest.action == "reopen":
+                item["status"] = "active"
+            item["last_action"] = history_by_alert.get(item["alert_id"], [None])[0]
+            item["history"] = history_by_alert.get(item["alert_id"], [])
+    else:
+        audit_rows = []
+    return dict(disease=slug, scope="read_only_operational_alerts",
+        note=("Alerts are deterministic, read-only signals derived from the current source snapshot and persisted ETL comparisons. "
+              "They are not outbreak alerts, scientific validity assessments, or proof of source failure. "
+              "Acknowledgement and notification delivery are not implemented."),
+        active_count=len(alerts), alerts=alerts)
+
+
+
+
+class SourceAlertTransition(BaseModel):
+    action: str = Field(pattern="^(acknowledge|resolve|reopen)$")
+    actor: str = Field(default="admin", min_length=1, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
+@router.post("/{slug}/sources/alerts/{alert_id}/lifecycle")
+def transition_source_alert(
+    slug: str, alert_id: str, payload: SourceAlertTransition,
+    db: Session = Depends(get_db),
+    admin_key: str | None = Header(default=None, alias="X-Source-Alert-Admin-Key"),
+):
+    """Append an authenticated, auditable alert lifecycle transition."""
+    configured_key = settings.source_alert_admin_key
+    if not configured_key:
+        raise HTTPException(503, "Source alert lifecycle is disabled until SOURCE_ALERT_ADMIN_KEY is configured.")
+    if not admin_key or not hmac.compare_digest(admin_key, configured_key):
+        raise HTTPException(403, "Invalid source alert administrator key.")
+
+    current = source_alerts(slug, db)
+    match = next((item for item in current["alerts"] if item["alert_id"] == alert_id), None)
+    if match is None:
+        raise HTTPException(404, "Alert is not present in the current operational snapshot.")
+
+    previous = db.scalar(
+        select(SourceAlertAudit).where(SourceAlertAudit.alert_id == alert_id)
+        .order_by(SourceAlertAudit.created_at.desc(), SourceAlertAudit.id.desc())
+    )
+    if payload.action == "acknowledge" and previous and previous.action == "resolve":
+        raise HTTPException(409, "Resolved alerts must be reopened before acknowledgement.")
+    if payload.action == "resolve" and previous and previous.action == "resolve":
+        raise HTTPException(409, "Alert is already resolved.")
+    if payload.action == "reopen" and (previous is None or previous.action != "resolve"):
+        raise HTTPException(409, "Only a resolved alert can be reopened.")
+
+    event = SourceAlertAudit(
+        alert_id=alert_id, disease_slug=slug, source_code=match["source_code"],
+        alert_code=match["code"], action=payload.action, actor=payload.actor.strip(),
+        note=payload.note.strip() if payload.note else None,
+    )
+    db.add(event)
+    db.commit()
+    db.refresh(event)
+    return dict(alert_id=alert_id, action=event.action, actor=event.actor,
+                note=event.note, created_at=event.created_at.isoformat())
+
+
+
+
+@router.get("/{slug}/sources/history")
+def source_history(slug: str, limit: int = 20, db: Session = Depends(get_db)):
+    """Compare persisted source snapshots; synthetic sources are intentionally omitted."""
+    from app.models import SurveillanceSourceSnapshot, Source
+
+    disease = db.scalar(select(Disease).where(Disease.slug == slug))
+    if disease is None:
+        raise HTTPException(404, f"No surveillance data for {slug!r}")
+    limit = min(max(limit, 2), 100)
+    rows = db.execute(
+        select(SurveillanceSourceSnapshot, Source)
+        .join(Source, Source.id == SurveillanceSourceSnapshot.source_id)
+        .where(SurveillanceSourceSnapshot.disease_id == disease.id,
+               SurveillanceSourceSnapshot.is_synthetic.is_(False))
+        .order_by(SurveillanceSourceSnapshot.captured_at.desc())
+    ).all()
+    grouped = {}
+    for snap, source in rows:
+        grouped.setdefault(source.code, []).append((snap, source))
+    history = []
+    for code, entries in grouped.items():
+        entries = entries[:limit]
+        newest, source = entries[0]
+        previous = entries[1][0] if len(entries) > 1 else None
+        changes = []
+        if previous is not None:
+            country_delta = newest.country_count - previous.country_count
+            if country_delta:
+                changes.append(dict(code="country_coverage_change", delta=country_delta,
+                                    severity="warning" if country_delta < 0 else "notice"))
+            if newest.completeness is not None and previous.completeness is not None:
+                delta = round(newest.completeness - previous.completeness, 4)
+                if abs(delta) >= 0.05:
+                    changes.append(dict(code="completeness_change", delta=delta,
+                                        severity="warning" if delta < 0 else "notice"))
+            if newest.metadata_fingerprint != previous.metadata_fingerprint:
+                changes.append(dict(code="source_metadata_changed", severity="notice"))
+        history.append(dict(
+            code=code, name=source.name, snapshots=[
+                dict(captured_at=s.captured_at.isoformat(), countries=s.country_count,
+                     observed_points=s.observed_points, expected_points=s.expected_points,
+                     completeness=s.completeness,
+                     latest_observation=s.latest_observation.isoformat() if s.latest_observation else None)
+                for s, _ in entries
+            ], changes=changes, has_baseline=previous is not None,
+        ))
+    return dict(disease=slug, scope="persisted_snapshots",
+                note="Changes compare the two most recent successful ETL snapshots; they are operational signals, not scientific validity or outbreak alerts.",
+                sources=history)
+
+
+
+
+@router.get("/{slug}/sources/observatory")
+def source_observatory(slug: str, limit: int = 20, db: Session = Depends(get_db)):
+    """Aggregate persisted source snapshots into an operational trend; synthetic sources are excluded."""
+    history = source_history(slug, min(max(limit, 2), 100), db)
+    buckets: dict[str, dict] = {}
+    for source in history["sources"]:
+        for snap in source["snapshots"]:
+            day = snap["captured_at"][:10]
+            bucket = buckets.setdefault(day, {
+                "date": day, "sources_reporting": 0, "source_country_pairs": 0,
+                "observed_points": 0, "expected_points": 0,
+                "completeness_sum": 0.0, "completeness_n": 0,
+            })
+            bucket["sources_reporting"] += 1
+            bucket["source_country_pairs"] += snap["countries"]
+            bucket["observed_points"] += snap["observed_points"]
+            bucket["expected_points"] += snap["expected_points"]
+            if snap["completeness"] is not None:
+                bucket["completeness_sum"] += snap["completeness"]
+                bucket["completeness_n"] += 1
+    timeline = []
+    for day in sorted(buckets):
+        item = buckets[day]
+        n = item.pop("completeness_n")
+        total = item.pop("completeness_sum")
+        item["mean_completeness"] = round(total / n, 4) if n else None
+        item["point_completeness"] = (
+            round(item["observed_points"] / item["expected_points"], 4)
+            if item["expected_points"] else None
+        )
+        timeline.append(item)
+    return dict(
+        disease=slug, scope="persisted_real_source_snapshots",
+        note=("Aggregates successful ETL snapshots by capture date. Source-country pairs are not unique countries; "
+              "coverage and completeness are operational observations, not scientific validity measures. "
+              "Dates without snapshots are not interpolated."),
+        snapshots=len(timeline), timeline=timeline,
     )
 
 

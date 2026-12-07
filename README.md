@@ -161,6 +161,32 @@ Text or voice ("breast cancer in the UK 2020?" / «آمار سرطان سینه 
   and read the report.
 - **Deploying** (GitHub + Vercel + Postgres + scheduled refresh): see `DEPLOY.md`. CI and a daily refresh workflow are in `.github/workflows/`.
 
+## Surveillance source operations and provenance
+
+The surveillance page exposes three distinct operational views:
+
+- **Source profile**: observed country coverage, recent-window completeness, latest observation, source URL, licence and citation metadata.
+- **Source monitoring**: current-snapshot checks for delayed/stale observations, low recent completeness and incomplete provenance. These checks do not infer historical changes.
+- **Source change history**: persisted snapshots captured after successful weekly ETL writes. The API compares the latest two snapshots for country-coverage, completeness and source-metadata changes.
+- **Operational readiness**: an explainable 0–100 indicator built from freshness (40%), recent-window completeness (40%) and provenance metadata (20%). Missing components are excluded and remaining weights are renormalized. Country count is shown separately and is not scored.
+
+The readiness indicator is **not** a scientific validity, accuracy, representativeness, or outbreak-risk score. Synthetic sources are excluded from readiness and historical comparisons; they remain explicitly labelled in the interface.
+
+For an existing database, create an initial comparison baseline for all observed weekly sources:
+
+```bash
+cd backend
+python -m etl.run snapshot-sources
+```
+
+Limit baseline capture to one disease:
+
+```bash
+python -m etl.run snapshot-sources --only mpox
+```
+
+Subsequent successful weekly ETL loads append snapshots automatically. The history endpoint is `GET /api/surveillance/{slug}/sources/history`; the readiness endpoint is `GET /api/surveillance/{slug}/sources/readiness`. Snapshot writes are performed by the ETL workflow, not by anonymous public API requests.
+
 ## API keys, rate limits and data licences
 
 - Every `/api/` call is rate-limited: anonymous per IP, or per key via the `X-API-Key` header
@@ -174,6 +200,14 @@ Text or voice ("breast cancer in the UK 2020?" / «آمار سرطان سینه 
   **All entries are `verified: false`**: they are my working notes, not legal advice. Read each provider's current terms
   and record the check before any paid tier. In particular IHME GBD free use is non-commercial, and WHO data terms may
   be non-commercial too: keep the free tier open and get written permission before charging for features built on them.
+
+## Developer API
+
+- Public operational status: `GET /api/status`; bilingual dashboard: `/fa/status` and `/en/status`. It checks API process/database connectivity and catalogue presence, not upstream provider availability or scientific data quality.
+- Data freshness intelligence: `GET /api/data-freshness` separates ingestion recency from observation year and supports curator-defined source release cadence.
+- Data quality intelligence: `GET /api/data-quality` screens non-synthetic observations for domain violations, invalid intervals and statistical outliers. Flags are non-destructive review signals, not automatic data rejection.
+
+See [`docs/developer-api.md`](docs/developer-api.md) for API-key setup, rate limits, endpoint examples, research-access applications and data-use safeguards. Lightweight clients: [Python](clients/python/ghatlas.py) and [JavaScript](clients/javascript/README.md). Interactive reference is served at `/docs`.
 
 ## Safety design
 
@@ -217,3 +251,7 @@ Dark mode was reviewed on the disease, compare, ask, learn, tools, data and coun
 
 ### For papers and equity
 Each map shows how many countries/territories have data and, when population figures are loaded, the share of world population covered (uncovered populations are not "healthy", just unreported). "Download map (SVG)" exports the current map with title, source and boundary disclaimer embedded, ready for a manuscript or slide.
+
+
+### Source alert lifecycle and administrator protection
+Source intelligence alerts now support an append-only lifecycle audit: acknowledge, resolve, and reopen. Read operations remain public; lifecycle writes require the backend-only `SOURCE_ALERT_ADMIN_KEY` environment variable and the `X-Source-Alert-Admin-Key` request header. If the secret is unset, writes fail closed with HTTP 503; incorrect keys receive HTTP 403. Never put this secret in frontend code or public client configuration. The audit table is created by the application's normal `init_db()` schema initialization. Each transition records the alert ID, source, action, actor, optional note and timestamp. This is an administrator API foundation; a secure admin key-entry workflow in the UI and notification delivery are not included yet.

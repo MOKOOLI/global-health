@@ -11,11 +11,11 @@ function csvCell(value: string | number | null | undefined) {
   return '"' + text.replace(/"/g, '""') + '"';
 }
 
-function downloadComparison(indicator: string, series: TrendSeries[], indicatorName: string) {
+function downloadComparison(indicator: string, series: TrendSeries[], indicatorName: string, ageGroup: string) {
   const rows = [
-    ["indicator", "indicator_name", "country_iso3", "country", "year", "value", "lower_bound", "upper_bound", "data_quality"],
+    ["indicator", "indicator_name", "age_group", "country_iso3", "country", "year", "value", "lower_bound", "upper_bound", "data_quality"],
     ...series.flatMap((country) => country.points.map((point) => [
-      indicator, indicatorName, country.iso3, country.name, point.year, point.value,
+      indicator, indicatorName, ageGroup, country.iso3, country.name, point.year, point.value,
       point.low ?? "", point.high ?? "", point.quality
     ]))
   ];
@@ -23,7 +23,7 @@ function downloadComparison(indicator: string, series: TrendSeries[], indicatorN
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `global-health-comparison-${indicator || "data"}.csv`;
+  link.download = `global-health-comparison-${indicator || "data"}-${ageGroup}.csv`;
   document.body.appendChild(link);
   link.click();
   link.remove();
@@ -38,6 +38,7 @@ export default function ComparePage() {
   const [isos, setIsos] = useState<string[]>(["IRN", "DEU", "IND"]);
   const [fromYear, setFromYear] = useState("");
   const [toYear, setToYear] = useState("");
+  const [ageGroup, setAgeGroup] = useState("ALL");
 
   const diseases = useApi<DiseaseItem[]>("/diseases", { lang: locale, only_with_data: true });
   const countries = useApi<CountryItem[]>("/countries", { lang: locale });
@@ -47,12 +48,21 @@ export default function ComparePage() {
     if (!slug && diseases.data?.length) setSlug(diseases.data[0].slug);
   }, [slug, diseases.data]);
   useEffect(() => {
-    if (detail.data) setIndicator(detail.data.default_indicator ?? "");
+    if (detail.data) {
+      setIndicator(detail.data.default_indicator ?? "");
+      setAgeGroup("ALL");
+    }
   }, [detail.data]);
 
   const trend = useApi<TrendResp>(indicator && isos.length ? `/indicators/${indicator}/trend` : null, {
-    countries: isos.join(","), lang: locale,
+    countries: isos.join(","), age: ageGroup, lang: locale,
   });
+  useEffect(() => {
+    const groups = trend.data?.indicator.code === indicator ? trend.data.age_groups : [];
+    if (groups.length && !groups.includes(ageGroup)) {
+      setAgeGroup(groups.includes("ASR") ? "ASR" : groups[0]);
+    }
+  }, [trend.data?.age_groups, ageGroup]);
 
   const nameOf = (iso: string) => countries.data?.find((c) => c.iso3 === iso)?.name ?? iso;
   const unitLabel = trend.data ? label("units", trend.data.indicator.unit) : "";
@@ -97,6 +107,50 @@ export default function ComparePage() {
     return latest.length > 1 ? Math.max(...latest) - Math.min(...latest) : 0;
   }, [summaries]);
 
+  // A transparent screening profile, not a claim that source methodologies are identical.
+  const comparisonAudit = useMemo(() => {
+    const covered = summaries.filter(item => item.points.length > 0).length;
+    const qualities = [...new Set(matchedValues.map(item => item.quality).filter(Boolean))];
+    const sharedYearCoverage = matchedValues.length;
+    const issues: string[] = [];
+    if (covered < isos.length) {
+      issues.push(fa
+        ? `${isos.length - covered} کشور در بازه انتخابی داده ندارند.`
+        : `${isos.length - covered} selected countries have no observations in this window.`);
+    }
+    if (matchedYear === null || sharedYearCoverage < 2) {
+      issues.push(fa
+        ? "سال مشاهده مشترک برای دست‌کم دو کشور پیدا نشد."
+        : "No shared observation year was found for at least two countries.");
+    } else if (sharedYearCoverage < isos.length) {
+      issues.push(fa
+        ? "مقایسه سال مشترک فقط برای کشورهای دارای داده انجام می‌شود."
+        : "The matched-year snapshot includes only countries with data for that year.");
+    }
+    if (latestYearGap > 0) {
+      issues.push(fa
+        ? `آخرین سال داده کشورها تا ${latestYearGap} سال اختلاف دارد.`
+        : `Latest available years differ by up to ${latestYearGap} year(s).`);
+    }
+    if (qualities.length > 1) {
+      issues.push(fa
+        ? "برچسب کیفیت داده بین کشورها یکسان نیست."
+        : "Data-quality labels differ across countries.");
+    }
+    if (ageGroup !== "ASR") {
+      issues.push(fa
+        ? "گروه انتخابی ASR نیست؛ تفاوت ساختار سنی جمعیت می‌تواند بر مقایسه اثر بگذارد."
+        : "The selected stratum is not ASR; population age structures may affect comparisons.");
+    }
+    return {
+      covered,
+      qualities,
+      sharedYearCoverage,
+      issues,
+      aligned: matchedYear !== null && sharedYearCoverage === isos.length && latestYearGap === 0 && qualities.length <= 1,
+    };
+  }, [summaries, matchedValues, matchedYear, isos.length, latestYearGap, ageGroup, fa]);
+
   const addCountry = (iso: string) => {
     if (!iso) return;
     setIsos(current => current.includes(iso) || current.length >= 8 ? current : [...current, iso]);
@@ -120,7 +174,7 @@ export default function ComparePage() {
         {detail.data && detail.data.indicators.length > 0 && (
           <label>
             <span>{t("indicator")}</span>
-            <select value={indicator} onChange={(e) => setIndicator(e.target.value)}>
+            <select value={indicator} onChange={(e) => { setIndicator(e.target.value); setAgeGroup("ALL"); }}>
               {detail.data.indicators.map((i) => (<option key={i.code} value={i.code}>{i.name}</option>))}
             </select>
           </label>
@@ -152,6 +206,16 @@ export default function ComparePage() {
             {years.map(y => <option key={y} value={y}>{y}</option>)}
           </select>
         </label>
+        {trend.data && trend.data.age_groups.length > 1 && (
+          <label>
+            <span>{fa ? "گروه سنی" : "Age group"}</span>
+            <select value={ageGroup} onChange={e => setAgeGroup(e.target.value)}>
+              {trend.data.age_groups.map(group => <option key={group} value={group}>
+                {group === "ASR" ? (fa ? "استانداردشده سنی (ASR)" : "Age-standardized (ASR)") : group === "ALL" ? (fa ? "همه سنین" : "All ages") : group}
+              </option>)}
+            </select>
+          </label>
+        )}
         <button type="button" style={{padding:"10px 14px",border:"1px solid var(--border, #cbd5e1)",borderRadius:10,background:"transparent",cursor:"pointer"}} onClick={() => { setFromYear(""); setToYear(""); setIsos(["IRN","DEU","IND"]); }}>
           {fa ? "بازنشانی مقایسه" : "Reset comparison"}
         </button>
@@ -178,13 +242,38 @@ export default function ComparePage() {
           </section>
 
           <section className="card" style={{marginTop:20}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+              <div>
+                <h2>{fa ? "ارزیابی اولیه قابلیت مقایسه" : "Comparability screening"}</h2>
+                <p className="muted small">{fa
+                  ? "این بررسی برای هشدار درباره ناهم‌ترازی داده‌هاست و جایگزین بررسی روش‌شناسی منابع نیست."
+                  : "A screening aid for data alignment; it does not replace source-methodology review."}</p>
+              </div>
+              <strong>{comparisonAudit.aligned
+                ? (fa ? "هم‌ترازی بهتر" : "Better aligned")
+                : (fa ? "نیازمند احتیاط" : "Use with caution")}</strong>
+            </div>
+            <div className="grid-cards">
+              <article className="card"><h3>{fa ? "پوشش کشورها" : "Country coverage"}</h3><strong>{num(comparisonAudit.covered,0)} / {num(isos.length,0)}</strong></article>
+              <article className="card"><h3>{fa ? "سال مشترک" : "Shared year"}</h3><strong>{matchedYear === null ? "—" : num(matchedYear,0)}</strong></article>
+              <article className="card"><h3>{fa ? "گروه سنی" : "Age stratum"}</h3><strong>{ageGroup === "ASR" ? "ASR" : ageGroup}</strong></article>
+              <article className="card"><h3>{fa ? "برچسب‌های کیفیت" : "Quality labels"}</h3><strong>{num(comparisonAudit.qualities.length,0)}</strong></article>
+            </div>
+            {comparisonAudit.issues.length > 0 ? (
+              <ul className="muted small">{comparisonAudit.issues.map((issue,index) => <li key={index}>{issue}</li>)}</ul>
+            ) : <p className="muted small">{fa
+              ? "در این غربالگری، اختلاف آشکار در پوشش، سال و برچسب کیفیت مشاهده نشد؛ همسانی روش‌شناسی همچنان باید در منابع بررسی شود."
+              : "No obvious mismatch in coverage, year or quality labels was detected by this screen; methodological equivalence still needs source-level review."}</p>}
+          </section>
+
+          <section className="card" style={{marginTop:20}}>
             <div className="row" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
               <div>
                 <h2>{fa ? "مقایسه روند کشورها" : "Country trend comparison"}</h2>
                 <p className="muted small">{trend.data.indicator.name} · {fa ? "منبع" : "Source"}: {trend.data.indicator.source.name}</p>
               </div>
               <button type="button" style={{padding:"10px 14px",border:"1px solid var(--border, #cbd5e1)",borderRadius:10,background:"var(--surface, #fff)",cursor:"pointer"}} disabled={!summaries.some(s => s.points.length)}
-                onClick={() => downloadComparison(indicator, selectedSeries, trend.data!.indicator.name)}>
+                onClick={() => downloadComparison(indicator, selectedSeries, trend.data!.indicator.name, ageGroup)}>
                 {fa ? "دریافت CSV" : "Download CSV"}
               </button>
             </div>
@@ -264,14 +353,15 @@ export default function ComparePage() {
             <dl className="definition-list">
               <dt>{fa ? "کد شاخص" : "Indicator code"}</dt><dd>{trend.data.indicator.code}</dd>
               <dt>{fa ? "واحد" : "Unit"}</dt><dd>{trend.data.indicator.unit}</dd>
-              <dt>{fa ? "استانداردسازی سنی" : "Age standardization"}</dt><dd>{trend.data.indicator.age_standardized ? (fa ? "بله" : "Yes") : (fa ? "خیر / گزارش نشده" : "No / not reported")}</dd>
+              <dt>{fa ? "گروه سنی انتخاب‌شده" : "Selected age group"}</dt><dd>{ageGroup === "ASR" ? (fa ? "استانداردشده سنی (ASR)" : "Age-standardized (ASR)") : ageGroup === "ALL" ? (fa ? "همه سنین؛ استانداردسازی سنی تأیید نشده" : "All ages; age standardization not established") : ageGroup}</dd>
+              <dt>{fa ? "استانداردسازی سنی" : "Age standardization"}</dt><dd>{ageGroup === "ASR" ? (fa ? "بله؛ برچسب ASR در داده" : "Yes; ASR stratum in data") : (fa ? "خیر؛ گروه سنی انتخاب‌شده ASR نیست" : "No; selected stratum is not ASR")}</dd>
               <dt>{fa ? "منبع" : "Source"}</dt><dd>{trend.data.indicator.source.name}</dd>
               <dt>{fa ? "مجوز منبع" : "Source licence"}</dt><dd>{trend.data.indicator.source.license || (fa ? "ثبت نشده" : "Not specified")}</dd>
               <dt>{fa ? "نوع داده منبع" : "Source data type"}</dt><dd>{trend.data.indicator.source.is_synthetic ? (fa ? "آزمایشی / مصنوعی" : "Synthetic / demo") : (fa ? "غیرآزمایشی طبق فراداده منبع" : "Non-synthetic per source metadata")}</dd>
             </dl>
             <p className="muted small">{fa
-              ? "تعریف، پوشش جمعیتی، استانداردسازی سنی، سال گزارش و کیفیت منبع ممکن است بین کشورها متفاوت باشد. مقادیر را بدون بررسی این موارد رتبه‌بندی یا تفسیر سیاستی نکنید."
-              : "Definitions, population coverage, age standardization, reporting years and source quality may differ between countries. Do not rank or interpret values for policy without reviewing these factors."}</p>
+              ? "تعریف، پوشش جمعیتی، گروه سنی، استانداردسازی سنی، سال گزارش و کیفیت منبع ممکن است بین کشورها متفاوت باشد. فقط مقادیر دارای گروه سنی و تعریف قابل‌مقایسه را کنار هم تفسیر کنید."
+              : "Definitions, population coverage, age strata, age standardization, reporting years and source quality may differ between countries. Compare only values with compatible age strata and definitions."}</p>
           </section>
         </>
       )}

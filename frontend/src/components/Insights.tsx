@@ -5,14 +5,14 @@ import { api, useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
 import type { InsightsResp } from "@/lib/types";
 
-export default function Insights({ indicator, iso3, sex }: { indicator: string; iso3: string; sex: string }) {
+export default function Insights({ indicator, iso3, sex, age = "ALL" }: { indicator: string; iso3: string; sex: string; age?: string }) {
   const { locale, t } = useLocale();
-  const { data, error, loading } = useApi<InsightsResp>("/insights", { indicator, country: iso3, sex, lang: locale });
+  const { data, error, loading } = useApi<InsightsResp>("/insights", { indicator, country: iso3, sex, age, lang: locale });
   const [ai, setAi] = useState<InsightsResp["narrative"] | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
 
   // reset the AI summary when the selection changes
-  const key = `${indicator}|${iso3}|${sex}|${locale}`;
+  const key = `${indicator}|${iso3}|${sex}|${age}|${locale}`;
   const [aiKey, setAiKey] = useState(key);
   if (aiKey !== key) {
     setAiKey(key);
@@ -26,7 +26,7 @@ export default function Insights({ indicator, iso3, sex }: { indicator: string; 
   async function summarise() {
     setAiLoading(true);
     try {
-      const r = await api<InsightsResp>("/insights", { indicator, country: iso3, sex, lang: locale, narrate: true });
+      const r = await api<InsightsResp>("/insights", { indicator, country: iso3, sex, age, lang: locale, narrate: true });
       setAi(r.narrative ?? null);
     } finally {
       setAiLoading(false);

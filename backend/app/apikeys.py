@@ -126,3 +126,59 @@ class RedisLimiter:
 
 def make_limiter(redis_url: str | None):
     return RedisLimiter(redis_url) if redis_url else Limiter()
+
+
+def record_usage(db: Session, key_hash: str, status_code: int) -> None:
+    """Atomically increment a per-key daily counter (no raw API key is persisted)."""
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+    from .models import ApiUsageDaily
+
+    table = ApiUsageDaily.__table__
+    success = 1 if status_code < 400 else 0
+    error = 1 - success
+    values = dict(
+        key_hash=key_hash,
+        usage_date=datetime.utcnow().date(),
+        request_count=1,
+        success_count=success,
+        error_count=error,
+    )
+    dialect = db.get_bind().dialect.name
+    if dialect == "postgresql":
+        stmt = pg_insert(table).values(**values).on_conflict_do_update(
+            index_elements=["key_hash", "usage_date"],
+            set_={
+                "request_count": table.c.request_count + 1,
+                "success_count": table.c.success_count + success,
+                "error_count": table.c.error_count + error,
+            },
+        )
+    elif dialect == "sqlite":
+        stmt = sqlite_insert(table).values(**values).on_conflict_do_update(
+            index_elements=["key_hash", "usage_date"],
+            set_={
+                "request_count": table.c.request_count + 1,
+                "success_count": table.c.success_count + success,
+                "error_count": table.c.error_count + error,
+            },
+        )
+    else:
+        row = db.scalar(
+            select(ApiUsageDaily).where(
+                ApiUsageDaily.key_hash == key_hash,
+                ApiUsageDaily.usage_date == values["usage_date"],
+            )
+        )
+        if row is None:
+            row = ApiUsageDaily(**values)
+            db.add(row)
+        else:
+            row.request_count += 1
+            row.success_count += success
+            row.error_count += error
+        db.commit()
+        return
+    db.execute(stmt)
+    db.commit()

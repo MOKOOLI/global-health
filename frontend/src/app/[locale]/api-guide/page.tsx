@@ -1,3 +1,5 @@
+import DeveloperPortal from "@/components/DeveloperPortal";
+
 import type { Metadata } from "next";
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -26,7 +28,7 @@ export default async function ApiGuide({ params }: { params: Promise<{ locale: s
     ? { coverage: "/fa/coverage", trust: "/fa/trust", explore: "/fa/explore" }
     : { coverage: "/en/coverage", trust: "/en/trust", explore: "/en/explore" };
 
-  return <main className="shell page prose">
+  return <main className="shell page prose"><DeveloperPortal />
     <h1>{fa ? "راهنمای API و داده‌های باز" : "Open data & API guide"}</h1>
     <p>{fa
       ? "اطلس سلامت جهانی برای بازاستفاده آموزشی و پژوهشی از داده‌ها، مسیرهای API و خروجی‌های CSV ارائه می‌کند. قبل از استفاده، منبع، مجوز، نسخه، تعریف شاخص و محدودیت‌ها را بررسی کنید."

@@ -22,6 +22,7 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
   const [indicator, setIndicator] = useState<string | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [sex, setSex] = useState("ALL");
+  const [ageGroup, setAgeGroup] = useState("ALL");
   const [iso, setIso] = useState<string | null>(initialCountry ?? null);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("");
@@ -43,15 +44,21 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
       setIndicator(defaultInd);
       setYear(null);
       setSex("ALL");
+      setAgeGroup("ALL");
     }
   }, [detailSlug, defaultInd]);
 
-  const map = useApi<MapResp>(indicator ? `/indicators/${indicator}/map` : null, { year, sex, lang: locale });
+  const map = useApi<MapResp>(indicator ? `/indicators/${indicator}/map` : null, { year, sex, age: ageGroup, lang: locale });
   const trend = useApi<TrendResp>(iso && indicator ? `/indicators/${indicator}/trend` : null, {
-    countries: iso, sex, forecast: true, lang: locale,
+    countries: iso, sex, age: ageGroup, forecast: true, lang: locale,
   });
 
   const m = map.data;
+  useEffect(() => {
+    if (indicator && m?.indicator.code === indicator && m.selected_age_group && m.selected_age_group !== ageGroup) {
+      setAgeGroup(m.selected_age_group);
+    }
+  }, [m?.indicator.code, m?.selected_age_group, ageGroup]);
   const ind = m?.indicator;
   const ramp = ind && !ind.higher_is_worse ? RAMP_GOOD : RAMP_BURDEN;
   const unitLabel = ind ? label("units", ind.unit) : "";
@@ -154,7 +161,7 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
           <div className="controls">
             <label>
               <span>{t("indicator")}</span>
-              <select value={indicator ?? ""} onChange={(e) => { setIndicator(e.target.value); setYear(null); }}>
+              <select value={indicator ?? ""} onChange={(e) => { setIndicator(e.target.value); setYear(null); setAgeGroup("ALL"); }}>
                 {detail.data.indicators.map((i) => (
                   <option key={i.code} value={i.code}>{i.name} — {i.source.code}</option>
                 ))}
@@ -169,6 +176,21 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
                   ))}
                 </select>
               </label>
+            )}
+            {m && m.age_groups.length > 1 && (
+              <label>
+                <span>{locale === "fa" ? "گروه سنی" : "Age group"}</span>
+                <select value={ageGroup} onChange={(e) => { setAgeGroup(e.target.value); setYear(null); }}>
+                  {m.age_groups.map((group) => (
+                    <option key={group} value={group}>
+                      {group === "ASR" ? (locale === "fa" ? "استانداردشده سنی (ASR)" : "Age-standardized (ASR)") : group === "ALL" ? (locale === "fa" ? "همه سنین" : "All ages") : group}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {m && m.age_groups.length === 1 && (
+              <p className="small muted">{locale === "fa" ? "گروه سنی داده:" : "Data age stratum:"} <b>{m.selected_age_group === "ASR" ? "Age-standardized (ASR)" : m.selected_age_group === "ALL" ? (locale === "fa" ? "همه سنین" : "All ages") : m.selected_age_group}</b></p>
             )}
             {m && m.years.length > 1 && (
               <label className="year">
@@ -265,7 +287,7 @@ export default function Explorer({ fixedDisease, initialCountry }: Props) {
                 />
               </>
             )}
-            <Insights indicator={ind.code} iso3={iso} sex={sex} />
+            <Insights indicator={ind.code} iso3={iso} sex={sex} age={ageGroup} />
           </>
         )}
       </aside>
