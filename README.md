@@ -217,3 +217,7 @@ Dark mode was reviewed on the disease, compare, ask, learn, tools, data and coun
 
 ### For papers and equity
 Each map shows how many countries/territories have data and, when population figures are loaded, the share of world population covered (uncovered populations are not "healthy", just unreported). "Download map (SVG)" exports the current map with title, source and boundary disclaimer embedded, ready for a manuscript or slide.
+
+## Project collaboration
+
+- **Project partner & collaborator:** [fatemengh79@gmail.com](mailto:fatemengh79@gmail.com)
