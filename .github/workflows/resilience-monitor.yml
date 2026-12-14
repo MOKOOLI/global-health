@@ -24,7 +24,7 @@ jobs:
             --connect-timeout 10 --max-time 45 \
             --retry 2 --retry-delay 5 --retry-all-errors \
             --output /dev/null \
-            --write-out "website_http_status=%{http_code} total_seconds=%{time_total}\\n" \
+            --write-out "website_http_status=%{http_code} total_seconds=%{time_total}\n" \
             https://global-health-nu.vercel.app/
 
       - name: Probe API and record live state transitions
