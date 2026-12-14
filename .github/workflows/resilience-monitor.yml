@@ -15,18 +15,23 @@ concurrency:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    # Render's free instance may need time to wake after inactivity.
+    timeout-minutes: 4
     steps:
       - name: Probe public website
         run: |
-          curl --fail --silent --show-error --location --max-time 20 \
+          curl --fail --silent --show-error --location \
+            --connect-timeout 10 --max-time 45 \
+            --retry 2 --retry-delay 5 --retry-all-errors \
             --output /dev/null \
             --write-out "website_http_status=%{http_code} total_seconds=%{time_total}\n" \
             https://global-health-nu.vercel.app/
 
       - name: Probe API and record live state transitions
         run: |
-          curl --fail --silent --show-error --max-time 20 \
+          curl --fail --silent --show-error \
+            --connect-timeout 10 --max-time 45 \
+            --retry 2 --retry-delay 5 --retry-all-errors \
             https://global-health-api.onrender.com/api/resilience/live \
             --output resilience-live.json
           python - <<'PY'
