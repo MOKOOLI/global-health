@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app import surveillance as SV  # noqa: E402
 from etl import surveillance as S  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
 
@@ -64,9 +65,165 @@ def test_as_of_time_machine_uses_only_past_data(client):
 def test_series_detail_and_errors(client):
     r = client.get("/api/surveillance/mpox/series/bra?lang=fa").json()
     assert r["assessment"]["phase"] in ("epidemic", "watch") and r["points"] and r["findings"]
+    assert r["source"]["code"] == "TEST" and r["source"]["is_synthetic"] is False
+    status = client.get("/api/surveillance/mpox/status").json()
+    assert all("source_is_synthetic" in row for row in status["rows"])
     assert client.get("/api/surveillance/mpox/series/ZZZ").status_code == 404
     assert client.get("/api/surveillance/nope/status").status_code == 404
     assert client.get("/api/surveillance/mpox/status?as_of=garbage").status_code == 422
+
+
+def test_aggregate_pattern_excludes_synthetic_series():
+    rows = [
+        dict(iso3="BRA", who_region="AMR", phase="epidemic", trend="rising", stale=False),
+        dict(iso3="USA", who_region="AMR", phase="epidemic", trend="rising", stale=False,
+             source_is_synthetic=True),
+    ]
+    result = SV.pattern(rows)
+    assert result["n_reporting"] == 1
+    assert result["n_epidemic"] == 1
+
+
+def test_source_profiles_are_transparent_and_exclude_synthetic_from_live_label(client):
+    response = client.get("/api/surveillance/mpox/sources")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "not a scientific validity" in payload["note"]
+    profile = next(x for x in payload["sources"] if x["code"] == "TEST")
+    assert profile["countries"] >= 4
+    assert profile["is_synthetic"] is False
+    assert "completeness" in profile
+    if profile["expected_points"] > 0:
+        assert 0 <= profile["completeness"] <= 1
+    else:
+        assert profile["completeness"] is None
+    assert profile["provenance_complete"] is False  # test fixture has no verified source citation
+    assert profile["freshness_band"] in ("recent", "delayed", "stale", "unknown")
+
+
+def test_source_monitoring_is_explicit_and_excludes_synthetic(client):
+    response = client.get("/api/surveillance/mpox/monitoring")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scope"] == "current_snapshot"
+    assert "not a scientific validity" in payload["note"]
+    assert payload["rules"]["minimum_completeness"] == 0.8
+    assert all(not row["code"].startswith("SYNTH") for row in payload["sources"])
+    assert all("flags" in row and row["status"] in ("ok", "notice", "warning")
+               for row in payload["sources"])
+    assert client.get("/api/surveillance/unknown/monitoring").status_code == 404
+
+
+
+def test_source_alerts_are_read_only_stable_and_exclude_synthetic(client):
+    first = client.get("/api/surveillance/mpox/sources/alerts")
+    second = client.get("/api/surveillance/mpox/sources/alerts")
+    assert first.status_code == 200
+    payload = first.json()
+    assert payload["scope"] == "read_only_operational_alerts"
+    assert "not outbreak alerts" in payload["note"]
+    assert payload["active_count"] == len(payload["alerts"])
+    assert all(item["status"] == "active" for item in payload["alerts"])
+    assert all(not item["source_code"].startswith("SYNTH") for item in payload["alerts"])
+    assert [item["alert_id"] for item in payload["alerts"]] == [
+        item["alert_id"] for item in second.json()["alerts"]
+    ]
+    assert client.get("/api/surveillance/unknown/sources/alerts").status_code == 404
+
+
+def test_source_alert_lifecycle_requires_secret_and_records_transitions(client, monkeypatch):
+    from app.config import settings
+
+    settings.source_alert_admin_key = None
+    alerts = client.get("/api/surveillance/mpox/sources/alerts").json()["alerts"]
+    assert alerts
+    alert_id = alerts[0]["alert_id"]
+    url = f"/api/surveillance/mpox/sources/alerts/{alert_id}/lifecycle"
+    payload = {"action": "acknowledge", "actor": "qa", "note": "Reviewed source metadata"}
+    assert client.post(url, json=payload).status_code == 503
+
+    settings.source_alert_admin_key = "test-secret"
+    assert client.post(url, json=payload, headers={"X-Source-Alert-Admin-Key": "wrong"}).status_code == 403
+    ack = client.post(url, json=payload, headers={"X-Source-Alert-Admin-Key": "test-secret"})
+    assert ack.status_code == 200
+    updated = client.get("/api/surveillance/mpox/sources/alerts").json()
+    item = next(row for row in updated["alerts"] if row["alert_id"] == alert_id)
+    assert item["status"] == "acknowledged"
+    assert item["last_action"]["actor"] == "qa"
+
+    resolved = client.post(url, json={"action": "resolve", "actor": "qa"},
+        headers={"X-Source-Alert-Admin-Key": "test-secret"})
+    assert resolved.status_code == 200
+    item = next(row for row in client.get("/api/surveillance/mpox/sources/alerts").json()["alerts"]
+                if row["alert_id"] == alert_id)
+    assert item["status"] == "resolved"
+
+    reopened = client.post(url, json={"action": "reopen", "actor": "qa"},
+        headers={"X-Source-Alert-Admin-Key": "test-secret"})
+    assert reopened.status_code == 200
+    item = next(row for row in client.get("/api/surveillance/mpox/sources/alerts").json()["alerts"]
+                if row["alert_id"] == alert_id)
+    assert item["status"] == "active"
+    assert [event["action"] for event in item["history"][:3]] == ["reopen", "resolve", "acknowledge"]
+    settings.source_alert_admin_key = None
+
+
+def test_source_readiness_is_explainable_and_excludes_synthetic(client):
+    response = client.get("/api/surveillance/mpox/sources/readiness")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scope"] == "observed_sources_only"
+    assert "not scientific validity" in payload["note"]
+    assert payload["weights"] == {"freshness": 0.4, "completeness": 0.4, "provenance": 0.2}
+    assert all(not row["code"].startswith("SYNTH") for row in payload["sources"])
+    row = next(item for item in payload["sources"] if item["code"] == "TEST")
+    assert 0 <= row["operational_readiness_index"] <= 100
+    assert {part["key"] for part in row["components"]} == {"freshness", "completeness", "provenance"}
+    assert row["countries"] >= 4
+    assert client.get("/api/surveillance/unknown/sources/readiness").status_code == 404
+
+
+
+
+
+def test_source_history_requires_two_snapshots_and_tracks_metadata(client):
+    first = client.get("/api/surveillance/mpox/sources/history").json()
+    assert first["scope"] == "persisted_snapshots"
+    test_source_id = None
+    with SessionLocal() as db:
+        from sqlalchemy import select
+        from app.models import Source, Disease
+        src = db.scalar(select(Source).where(Source.code == "TEST"))
+        disease = db.scalar(select(Disease).where(Disease.slug == "mpox"))
+        test_source_id = (src.id, disease.id)
+        src.license = "Updated test licence"
+        db.flush()
+        # A second successful ETL write creates a new auditable snapshot.
+        S.write_weekly(db, "mpox", "TEST", {"BRA": {START + timedelta(days=7 * (N - 1)): 999.0}})
+    second = client.get("/api/surveillance/mpox/sources/history").json()
+    profile = next(x for x in second["sources"] if x["code"] == "TEST")
+    assert len(profile["snapshots"]) >= 2
+    assert any(change["code"] == "source_metadata_changed" for change in profile["changes"])
+    assert client.get("/api/surveillance/unknown/sources/history").status_code == 404
+
+
+
+
+
+def test_source_observatory_aggregates_real_snapshot_timeline(client):
+    response = client.get("/api/surveillance/mpox/sources/observatory")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["scope"] == "persisted_real_source_snapshots"
+    assert "not scientific validity" in payload["note"]
+    assert payload["snapshots"] == len(payload["timeline"])
+    assert payload["timeline"]
+    point = payload["timeline"][-1]
+    assert point["sources_reporting"] >= 1
+    assert point["source_country_pairs"] >= 1
+    assert point["observed_points"] >= 0
+    assert point["expected_points"] >= point["observed_points"]
+    assert client.get("/api/surveillance/unknown/sources/observatory").status_code == 404
 
 
 def test_board_and_replay(client):

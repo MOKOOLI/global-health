@@ -81,6 +81,10 @@ class SeriesData:
     smoothed: bool = False   # batch reporting detected: analysis uses a trailing 4-week mean
     raw: np.ndarray | None = None
     cache: dict = field(default_factory=dict)  # index -> Assessment
+    source_is_synthetic: bool = False
+    source_url: str | None = None
+    source_license: str | None = None
+    source_citation: str | None = None
 
 
 @dataclass
@@ -135,7 +139,9 @@ def load_disease(db: Session, disease: Disease) -> Loaded | None:
         if cur is None or dates[-1] > cur[0]:
             best[c.iso3] = (dates[-1], SeriesData(
                 c.iso3, c.name_en, c.name_fa, c.who_region, src.code, src.name, s.metric, s.unit, s.note,
-                dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw))
+                dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw,
+                source_is_synthetic=src.is_synthetic, source_url=src.url,
+                source_license=src.license, source_citation=src.citation))
     ds_start = min((v[1].dates[0] for v in best.values()), default=None)
     loaded = Loaded(disease, {k: v[1] for k, v in best.items()}, O.GENERATION_INTERVALS.get(disease.slug), ds_start)
     _CACHE[disease.id] = (sig, loaded)
@@ -171,6 +177,50 @@ def introduced(loaded: Loaded, sd: SeriesData, d: date) -> bool:
     return (fe - ds).days >= 7 * INTRO_MIN_PRIOR_WEEKS and 0 <= (d - fe).days < 7 * INTRO_WINDOW_WEEKS
 
 
+
+def reporting_quality(sd: SeriesData, index: int, window: int = 8) -> dict:
+    """Describe recent reporting completeness separately from outbreak intensity.
+
+    Batch-reported feeds are labelled explicitly: weekly completeness is not a fair
+    quality test for sources that publish in periodic batches.
+    """
+    raw = sd.raw if sd.raw is not None else sd.y
+    start = max(0, index - window + 1)
+    recent = np.asarray(raw[start:index + 1], dtype=float)
+    expected = len(recent)
+    observed = int(np.isfinite(recent).sum())
+    completeness = observed / expected if expected else None
+    latest_gap = 0
+    for value in recent[::-1]:
+        if np.isfinite(value):
+            break
+        latest_gap += 1
+    if sd.smoothed:
+        band = "batch_reported"
+    elif expected < min(window, 6):
+        band = "insufficient_history"
+    elif completeness is not None and completeness >= 0.75 and latest_gap <= 1:
+        band = "adequate"
+    else:
+        band = "limited"
+    return dict(
+        window_weeks=expected,
+        observed_weeks=observed,
+        completeness=round(completeness, 3) if completeness is not None else None,
+        latest_consecutive_missing_weeks=latest_gap,
+        band=band,
+        note=(
+            "Batch reporting detected; weekly completeness is not interpreted as missingness."
+            if band == "batch_reported" else
+            "Reporting completeness is a data-availability indicator, not a measure of epidemiological risk."
+        ),
+        note_fa=(
+            "الگوی گزارش‌دهی دسته‌ای شناسایی شد؛ کامل‌بودن هفتگی به‌عنوان داده مفقود تفسیر نمی‌شود."
+            if band == "batch_reported" else
+            "کامل‌بودن گزارش‌دهی شاخص دسترس‌پذیری داده است، نه معیار خطر اپیدمیولوژیک."
+        ),
+    )
+
 def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
     out = []
     for sd in loaded.series.values():
@@ -185,13 +235,18 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
             last_week=a.last_week.isoformat() if a.last_week else None, last_value=a.last_value,
             expected=a.expected, upper=a.upper, ratio=a.ratio, score=a.score,
             growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,
-            source=sd.source_code, intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
+            reporting_quality=reporting_quality(sd, i),
+            source=sd.source_code, source_is_synthetic=sd.source_is_synthetic,
+            intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
         ))
     return out
 
 
 def pattern(rows: list[dict]) -> dict:
-    live = [r for r in rows if not r["stale"] and (r["phase"] != "no_data" or r.get("intro"))]
+    # Synthetic/test series remain visible in country detail but never contribute to
+    # aggregate signals, regional patterns, or global counts.
+    live = [r for r in rows if not r["stale"] and not r.get("source_is_synthetic", False)
+            and (r["phase"] != "no_data" or r.get("intro"))]
     return O.global_pattern(
         [dict(iso3=r["iso3"], region=r["who_region"], phase=r["phase"], trend=r["trend"], intro=r.get("intro", False))
          for r in live],
@@ -212,6 +267,7 @@ def replay(loaded: Loaded) -> list[dict]:
                 continue
             a = assess(loaded, sd, i)
             rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
+                             source_is_synthetic=sd.source_is_synthetic,
                              intro=introduced(loaded, sd, d)))
         p = pattern(rows)
         out.append(dict(week_start=d.isoformat(), **{k: p[k] for k in
@@ -339,11 +395,13 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
         ))
     return dict(
         iso3=iso3, name=(sd.name_fa or sd.name_en) if lang == "fa" else sd.name_en, metric=sd.metric, unit=sd.unit,
-        source=dict(code=sd.source_code, name=sd.source_name), note=sd.note, as_of_index=i,
+        source=dict(code=sd.source_code, name=sd.source_name, is_synthetic=sd.source_is_synthetic),
+        note=sd.note, as_of_index=i,
         as_of=sd.dates[i].isoformat(),
         assessment=dict(phase=a.phase, trend=a.trend, ratio=a.ratio, score=a.score, growth=a.growth,
                         r_estimate=a.r_estimate, baseline_method=a.baseline_method,
-                        exceedances_last3=a.exceedances_last3, presence_52w=a.presence_52w),
+                        exceedances_last3=a.exceedances_last3, presence_52w=a.presence_52w,
+                        reporting_quality=reporting_quality(sd, i)),
         points=pts, forecast=fc, findings=series_findings(loaded, sd, i, fc, newest),
     )
 
@@ -351,6 +409,128 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
 def diseases_with_series(db: Session) -> list[Disease]:
     ids = set(db.scalars(select(SurveillanceSeries.disease_id).distinct()))
     return list(db.scalars(select(Disease).where(Disease.id.in_(ids)).order_by(Disease.name_en))) if ids else []
+
+
+
+def source_profiles(loaded: Loaded) -> list[dict]:
+    """Transparent operational profile per source; not a scientific validity score."""
+    grouped: dict[str, dict] = {}
+    cutoff = today() - timedelta(weeks=25)
+    for sd in loaded.series.values():
+        item = grouped.setdefault(sd.source_code, dict(
+            code=sd.source_code, name=sd.source_name, is_synthetic=sd.source_is_synthetic,
+            url=sd.source_url, license=sd.source_license, citation=sd.source_citation,
+            countries=0, observed_points=0, expected_points=0, latest_observation=None,
+        ))
+        item["countries"] += 1
+        start = max(sd.dates[0], cutoff)
+        indices = [i for i, d in enumerate(sd.dates) if d >= start]
+        item["expected_points"] += len(indices)
+        raw = sd.raw if sd.raw is not None else sd.y
+        observed = [i for i in indices if i < len(raw) and np.isfinite(raw[i])]
+        item["observed_points"] += len(observed)
+        if observed:
+            latest = sd.dates[observed[-1]]
+            current = item["latest_observation"]
+            if current is None or latest.isoformat() > current:
+                item["latest_observation"] = latest.isoformat()
+
+    out = []
+    for item in grouped.values():
+        expected = item["expected_points"]
+        observed = item["observed_points"]
+        latest = date.fromisoformat(item["latest_observation"]) if item["latest_observation"] else None
+        age = weeks_behind_today(latest) if latest else None
+        item["completeness"] = round(observed / expected, 3) if expected else None
+        item["weeks_since_latest"] = age
+        item["freshness_band"] = ("unknown" if age is None else "recent" if age <= 4
+                                  else "delayed" if age <= 12 else "stale")
+        item["provenance_complete"] = bool(item["url"] and item["citation"] and item["license"])
+        item["profile_scope"] = "synthetic" if item["is_synthetic"] else "observed"
+        out.append(item)
+    return sorted(out, key=lambda x: (x["is_synthetic"], x["name"].lower()))
+
+
+
+
+def source_operational_readiness(loaded: Loaded) -> dict:
+    """Explainable operational readiness index; deliberately not scientific reliability."""
+    profiles = [p for p in source_profiles(loaded) if not p["is_synthetic"]]
+    results = []
+    for item in profiles:
+        age = item["weeks_since_latest"]
+        freshness = (100 if age is not None and age <= 4 else
+                     70 if age is not None and age <= 8 else
+                     40 if age is not None and age <= 12 else
+                     0 if age is not None else None)
+        completeness = (round(item["completeness"] * 100) if item["completeness"] is not None else None)
+        provenance_fields = sum(bool(item.get(k)) for k in ("url", "license", "citation"))
+        provenance = round(provenance_fields / 3 * 100)
+        components = [
+            {"key": "freshness", "label": "Freshness", "score": freshness, "weight": 0.4,
+             "basis": "Age of latest observation: <=4w=100, 5-8w=70, 9-12w=40, >12w=0."},
+            {"key": "completeness", "label": "Recent-window completeness", "score": completeness, "weight": 0.4,
+             "basis": "Observed weekly points divided by expected points in the profile window."},
+            {"key": "provenance", "label": "Provenance metadata", "score": provenance, "weight": 0.2,
+             "basis": "Equal credit for source URL, licence and citation being present."},
+        ]
+        available = [c for c in components if c["score"] is not None]
+        index = round(sum(c["score"] * c["weight"] for c in available) /
+                      sum(c["weight"] for c in available)) if available else None
+        band = ("not_assessable" if index is None else "strong" if index >= 80
+                else "moderate" if index >= 60 else "limited")
+        results.append(dict(
+            code=item["code"], name=item["name"], operational_readiness_index=index,
+            band=band, countries=item["countries"], latest_observation=item["latest_observation"],
+            completeness=item["completeness"], freshness_band=item["freshness_band"],
+            provenance_complete=item["provenance_complete"], components=components,
+        ))
+    return dict(
+        scope="observed_sources_only",
+        note=("An explainable operational readiness indicator, not scientific validity, source accuracy, "
+              "representativeness, or an outbreak-risk score. Country count is shown separately and is not scored. "
+              "Missing components are excluded and remaining weights are renormalized."),
+        weights={"freshness": 0.4, "completeness": 0.4, "provenance": 0.2},
+        bands={"strong_min": 80, "moderate_min": 60},
+        excluded_synthetic_sources=sum(1 for p in source_profiles(loaded) if p["is_synthetic"]),
+        sources=results,
+    )
+
+
+
+def source_monitoring(loaded: Loaded) -> dict:
+    """Operational checks from the current snapshot; no historical baseline is inferred."""
+    profiles = source_profiles(loaded)
+    checks = []
+    for item in profiles:
+        if item["is_synthetic"]:
+            continue
+        flags = []
+        if item["freshness_band"] == "stale":
+            flags.append(dict(code="stale_source", severity="warning",
+                              message="Latest observation is more than 12 weeks old."))
+        elif item["freshness_band"] == "delayed":
+            flags.append(dict(code="delayed_source", severity="notice",
+                              message="Latest observation is 5–12 weeks old."))
+        if item["completeness"] is not None and item["completeness"] < 0.8:
+            flags.append(dict(code="low_completeness", severity="warning",
+                              message="Fewer than 80% of expected weekly points are observed in the recent window."))
+        if not item["provenance_complete"]:
+            flags.append(dict(code="incomplete_provenance", severity="notice",
+                              message="Source URL, citation, or license metadata is missing."))
+        checks.append(dict(code=item["code"], name=item["name"], countries=item["countries"],
+                           freshness_band=item["freshness_band"], completeness=item["completeness"],
+                           flags=flags, status=("warning" if any(f["severity"] == "warning" for f in flags)
+                                                else "notice" if flags else "ok")))
+    return dict(
+        as_of=dataset_as_of(loaded).isoformat(),
+        scope="current_snapshot",
+        note=("Operational monitoring only; not a scientific validity assessment or outbreak alert. "
+              "Coverage drops and metadata changes require historical snapshots and are not inferred here."),
+        rules=dict(stale_after_weeks=12, delayed_after_weeks=4, minimum_completeness=0.8),
+        excluded_synthetic_sources=sum(1 for p in profiles if p["is_synthetic"]),
+        sources=checks,
+    )
 
 
 def today() -> date:

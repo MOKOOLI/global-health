@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useLocale } from "@/lib/i18n";
 
 type AlertItem = { title: string; url: string; source: string; published_at: string | null; country_iso3: string | null; summary: string | null };
-type FeedJob = { job: string; last_status: string; last_ok: string | null; age_hours: number | null };
+type FeedJob = { job: string; last_status: string; freshness_state?: string; last_ok: string | null; age_hours: number | null; latest_observation_date?: string | null };
 
 export default function AlertsPage() {
   const { locale } = useLocale();
@@ -58,8 +58,23 @@ export default function AlertsPage() {
   const fmt = (value: number | null) => value == null ? "—" : new Intl.NumberFormat(fa ? "fa-IR" : "en").format(value);
   const who = jobs.find((j) => j.job === "who_don");
   const cdc = jobs.find((j) => j.job === "cdc_han");
-  const successful = (j?: FeedJob) => j?.last_status === "ok";
+  const state = (j?: FeedJob) => j?.freshness_state ?? (j?.last_status === "failed" ? "failed" : j?.last_status === "ok" ? "unclassified" : "never_succeeded");
+  const successful = (j?: FeedJob) => state(j) === "fresh";
+  const stateLabel = (j?: FeedJob) => {
+    const value = state(j);
+    const labels: Record<string, [string, string]> = {
+      fresh: ["به‌روز طبق برنامه دریافت", "On schedule"],
+      stale: ["دریافت عقب‌افتاده", "Ingestion overdue"],
+      failed: ["آخرین اجرا ناموفق", "Latest run failed"],
+      never_succeeded: ["هنوز اجرای موفق ثبت نشده", "No successful run recorded"],
+      unclassified: ["تناوب دریافت تعریف نشده", "Cadence not classified"],
+    };
+    return labels[value]?.[fa ? 0 : 1] ?? value;
+  };
   const age = (j?: FeedJob) => j?.age_hours == null ? (fa ? "هنوز ثبت نشده" : "Not recorded") : fmt(j.age_hours) + (fa ? " ساعت قبل" : " hours ago");
+  const observationDate = (j?: FeedJob) => j?.latest_observation_date
+    ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en-GB", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(j.latest_observation_date))
+    : (fa ? "تاریخ مشاهده در دسترس نیست" : "Observation date unavailable");
 
   return (
     <main className="page shell atlas-alerts" aria-labelledby="alerts-title">
@@ -79,8 +94,9 @@ export default function AlertsPage() {
       <section className="alerts-source-grid" aria-label={fa ? "وضعیت منابع" : "Source status"}>
         {[{ key: "who", title: "WHO · Disease Outbreak News", job: who }, { key: "cdc", title: "CDC · Health Alert Network", job: cdc }].map((s) => (
           <article className="alerts-source-card" key={s.key}>
-            <div className="alerts-source-top"><strong>{s.title}</strong><span className={"alerts-source-state " + (successful(s.job) ? "is-good" : s.job?.last_status === "failed" ? "is-bad" : "is-wait")}>{successful(s.job) ? (fa ? "فعال" : "Healthy") : s.job?.last_status === "failed" ? (fa ? "خطا" : "Failed") : (fa ? "در انتظار دریافت" : "Awaiting ingest")}</span></div>
-            <div className="alerts-source-bottom"><span>{fa ? "آخرین دریافت موفق" : "Last successful ingest"}</span><b>{age(s.job)}</b></div>
+            <div className={"alerts-source-top"}><strong>{s.title}</strong><span className={"alerts-source-state " + (successful(s.job) ? "is-good" : state(s.job) === "failed" || state(s.job) === "stale" ? "is-bad" : "is-wait")}>{stateLabel(s.job)}</span></div>
+            <div className="alerts-source-bottom"><span>{fa ? "زمان از آخرین دریافت موفق" : "Time since last successful ingest"}</span><b>{age(s.job)}</b></div>
+            <div className="alerts-source-bottom"><span>{fa ? "تاریخ آخرین مشاهده در داده منبع" : "Latest observation date in source data"}</span><b>{observationDate(s.job)}</b></div>
           </article>
         ))}
       </section>

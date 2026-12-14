@@ -73,3 +73,79 @@ def test_database_url_driver_normalised():
     assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
     assert Settings(database_url="postgresql://u:p@h/db?sslmode=require").database_url.startswith("postgresql+psycopg://")
     assert Settings(database_url="sqlite:///x.db").database_url == "sqlite:///x.db"
+
+
+def test_private_usage_dashboard_is_scoped_to_api_key(client):
+    with SessionLocal() as db:
+        key_a = apikeys.create_key(db, "a@example.org", "free")
+        key_b = apikeys.create_key(db, "b@example.org", "academic")
+
+    assert client.get("/api/developer/usage").status_code == 401
+    assert client.get("/api/licenses", headers={"X-API-Key": key_a}).status_code == 200
+    assert client.get("/api/licenses", headers={"X-API-Key": key_a}).status_code == 200
+
+    usage_a = client.get("/api/developer/usage", headers={"X-API-Key": key_a})
+    assert usage_a.status_code == 200
+    body_a = usage_a.json()
+    assert body_a["key"]["tier"] == "free"
+    assert body_a["rate_limit"]["requests_per_minute"] == apikeys.TIERS["free"]
+    assert body_a["totals"]["requests"] == 2
+    assert body_a["totals"]["successful"] == 2
+
+    usage_b = client.get("/api/developer/usage", headers={"X-API-Key": key_b})
+    assert usage_b.status_code == 200
+    body_b = usage_b.json()
+    assert body_b["key"]["tier"] == "academic"
+    assert body_b["totals"]["requests"] == 0
+
+
+def test_research_access_application_and_admin_review(client, monkeypatch):
+    from app.config import settings
+    from app.models import ApiAccessRequest
+
+    payload = {
+        "name": "Researcher Example",
+        "email": "Researcher@University.edu",
+        "institution": "Example University",
+        "research_area": "Global health data science",
+        "purpose": "We are evaluating cross-country health indicators for a peer-reviewed academic study.",
+        "expected_volume": "moderate",
+        "website": "",
+    }
+    submitted = client.post("/api/developer/access-requests", json=payload)
+    assert submitted.status_code == 201
+    assert submitted.json()["status"] == "pending"
+    assert client.post("/api/developer/access-requests", json=payload).status_code == 409
+    assert client.get("/api/developer/access-requests").status_code == 503
+    monkeypatch.setattr(settings, "api_access_admin_key", "test-admin-secret")
+    assert client.get("/api/developer/access-requests", headers={"X-API-Access-Admin-Key": "wrong"}).status_code == 403
+    queue = client.get("/api/developer/access-requests", headers={"X-API-Access-Admin-Key": "test-admin-secret"})
+    assert queue.status_code == 200 and len(queue.json()["items"]) == 1
+    request_id = submitted.json()["id"]
+    reviewed = client.patch(
+        f"/api/developer/access-requests/{request_id}",
+        json={"status": "approved", "admin_note": "Academic use approved; issue key manually."},
+        headers={"X-API-Access-Admin-Key": "test-admin-secret"},
+    )
+    assert reviewed.status_code == 200 and reviewed.json()["status"] == "approved"
+    assert client.get("/api/developer/access-requests?status=all", headers={"X-API-Access-Admin-Key": "test-admin-secret"}).json()["items"][0]["status"] == "approved"
+    with SessionLocal() as db:
+        row = db.get(ApiAccessRequest, request_id)
+        assert row.email == "researcher@university.edu"
+        assert row.admin_note == "Academic use approved; issue key manually."
+
+
+def test_research_access_validates_payload_and_honeypot(client):
+    invalid = client.post("/api/developer/access-requests", json={
+        "name": "A", "email": "bad", "institution": "U", "research_area": "X",
+        "purpose": "too short",
+    })
+    assert invalid.status_code == 422
+    bot = client.post("/api/developer/access-requests", json={
+        "name": "Researcher Example", "email": "bot@example.org",
+        "institution": "Example Institute", "research_area": "Public health",
+        "purpose": "This is a sufficiently detailed research purpose for validation.",
+        "website": "https://spam.example",
+    })
+    assert bot.status_code == 201
+    assert bot.json()["status"] == "received"

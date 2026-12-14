@@ -75,6 +75,21 @@ class Source(Base):
     is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
 
 
+class SourceSchedule(Base):
+    """Optional, curator-defined publication cadence for a source."""
+    __tablename__ = "source_schedule"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), unique=True, index=True)
+    cadence_days: Mapped[int] = mapped_column(Integer)
+    grace_days: Mapped[int] = mapped_column(Integer, default=14)
+    cadence_label: Mapped[str] = mapped_column(String(40), default="custom")
+    reference_url: Mapped[str | None] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    source: Mapped[Source] = relationship()
+
+
 class Indicator(Base):
     __tablename__ = "indicator"
 
@@ -182,6 +197,46 @@ class SurveillanceWeekly(Base):
     value: Mapped[float] = mapped_column(Float)
 
 
+
+class SurveillanceSourceSnapshot(Base):
+    """Point-in-time operational metadata captured after a surveillance ETL load."""
+
+    __tablename__ = "surveillance_source_snapshot"
+    __table_args__ = (
+        Index("ix_source_snapshot_lookup", "disease_id", "source_id", "captured_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    disease_id: Mapped[int] = mapped_column(ForeignKey("disease.id"), index=True)
+    source_id: Mapped[int] = mapped_column(ForeignKey("source.id"), index=True)
+    captured_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    country_count: Mapped[int] = mapped_column(Integer, default=0)
+    observed_points: Mapped[int] = mapped_column(Integer, default=0)
+    expected_points: Mapped[int] = mapped_column(Integer, default=0)
+    latest_observation: Mapped[date | None] = mapped_column(Date)
+    completeness: Mapped[float | None] = mapped_column(Float)
+    metadata_fingerprint: Mapped[str] = mapped_column(String(64))
+    is_synthetic: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class SourceAlertAudit(Base):
+    """Append-only lifecycle audit for operational source alerts."""
+    __tablename__ = "source_alert_audit"
+    __table_args__ = (
+        Index("ix_source_alert_audit_lookup", "alert_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[str] = mapped_column(String(64), index=True)
+    disease_slug: Mapped[str] = mapped_column(String(80), index=True)
+    source_code: Mapped[str] = mapped_column(String(80), index=True)
+    alert_code: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(16))
+    actor: Mapped[str] = mapped_column(String(120), default="admin")
+    note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
 class ApiKey(Base):
     """API keys are stored only as SHA-256 hashes; the plain key is shown once at creation."""
     __tablename__ = "api_key"
@@ -196,6 +251,43 @@ class ApiKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class ApiUsageDaily(Base):
+    """Daily request counters keyed by a one-way API-key hash; never stores secrets."""
+    __tablename__ = "api_usage_daily"
+    __table_args__ = (
+        UniqueConstraint("key_hash", "usage_date", name="uq_api_usage_key_day"),
+        Index("ix_api_usage_date", "usage_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key_hash: Mapped[str] = mapped_column(String(64), index=True)
+    usage_date: Mapped[date] = mapped_column(Date)
+    request_count: Mapped[int] = mapped_column(Integer, default=0)
+    success_count: Mapped[int] = mapped_column(Integer, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class ApiAccessRequest(Base):
+    """Research API access applications; no API secret is stored in this workflow."""
+    __tablename__ = "api_access_request"
+    __table_args__ = (
+        Index("ix_api_access_status_created", "status", "created_at"),
+        Index("ix_api_access_email_created", "email", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(254), index=True)
+    institution: Mapped[str] = mapped_column(String(180))
+    research_area: Mapped[str] = mapped_column(String(120))
+    purpose: Mapped[str] = mapped_column(Text)
+    expected_volume: Mapped[str] = mapped_column(String(40), default="unknown")
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    admin_note: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class ResilienceEvent(Base):
     """Auditable status transitions and explicitly simulated exercises."""
     __tablename__ = "resilience_event"
@@ -207,3 +299,25 @@ class ResilienceEvent(Base):
     summary: Mapped[str] = mapped_column(String(500))
     details_json: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class ApiPerformanceDaily(Base):
+    """Privacy-preserving daily API latency aggregates; stores route templates, never URLs or payloads."""
+    __tablename__ = "api_performance_daily"
+    __table_args__ = (
+        UniqueConstraint("route", "method", "usage_date", name="uq_api_performance_route_day"),
+        Index("ix_api_performance_date", "usage_date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    route: Mapped[str] = mapped_column(String(180))
+    method: Mapped[str] = mapped_column(String(8))
+    usage_date: Mapped[date] = mapped_column(Date)
+    request_count: Mapped[int] = mapped_column(Integer, default=0)
+    server_error_count: Mapped[int] = mapped_column(Integer, default=0)
+    total_latency_ms: Mapped[float] = mapped_column(Float, default=0)
+    max_latency_ms: Mapped[float] = mapped_column(Float, default=0)
+    le_100_ms: Mapped[int] = mapped_column(Integer, default=0)
+    le_300_ms: Mapped[int] = mapped_column(Integer, default=0)
+    le_1000_ms: Mapped[int] = mapped_column(Integer, default=0)
+    gt_1000_ms: Mapped[int] = mapped_column(Integer, default=0)

@@ -20,11 +20,15 @@ export interface BoardRow {
   slug: string; name: string; as_of: string; weeks_behind_today: number; pattern: Pattern;
   top: { iso3: string; name: string; phase: Phase; trend: string; ratio: number | null }[];
 }
+export interface ReportingQuality {
+  window_weeks: number; observed_weeks: number; completeness: number | null;
+  latest_consecutive_missing_weeks: number; band: "adequate" | "limited" | "batch_reported" | "insufficient_history"; note: string; note_fa: string;
+}
 export interface StatusRow {
   iso3: string; iso_numeric: string | null; name: string; who_region: string | null; phase: Phase;
   trend: "rising" | "falling" | "flat" | "unknown"; stale: boolean; last_week: string | null;
   last_value: number | null; expected: number | null; upper: number | null; ratio: number | null;
-  score: number; intro: boolean; smoothed: boolean; source: string;
+  score: number; intro: boolean; smoothed: boolean; source: string; source_is_synthetic: boolean; reporting_quality: ReportingQuality;
   r_estimate: { mean: number; low: number; high: number } | null;
 }
 export interface StatusResp {
@@ -40,10 +44,10 @@ export interface Forecast {
 }
 export interface SeriesResp {
   iso3: string; name: string; metric: string; unit: string; as_of: string; note: string | null;
-  source: { code: string; name: string };
+  source: { code: string; name: string; is_synthetic: boolean };
   assessment: { phase: Phase; trend: string; ratio: number | null; score: number;
     growth: { r_week: number; time_days: number | null; significant: boolean } | null;
-    r_estimate: { mean: number; low: number; high: number } | null };
+    r_estimate: { mean: number; low: number; high: number } | null; reporting_quality: ReportingQuality };
   points: SeriesPoint[]; forecast: Forecast | null;
   findings: { key: string; severity: string; text_en: string; text_fa: string }[];
   smoothed?: boolean;
@@ -69,8 +73,9 @@ export const S_TXT = {
     intro: "نخستین مورد", r: "عدد بازتولید (تقریبی)", noSeries: "داده‌ای برای نمایش نیست.",
     empty: "هنوز داده‌ی هفتگی بارگذاری نشده. دستور etl.run surv را اجرا کنید.",
     legend: "راهنما", board: "نمای کلی بیماری‌ها", reporting: "کشور گزارش‌دهنده", epi: "کشور با سیگنال",
+    syntheticSource: "داده‌ی آزمایشی/ساختگی — برای تصمیم واقعی استفاده نشود", sourceData: "منبع داده" ,
     regions: "منطقه‌ی WHO", source: "منبع", mapLabel: "نقشه‌ی وضعیت کشورها", loading: "در حال بارگذاری…",
-    table: "جدول کشورها (بر اساس شدت سیگنال)",
+    table: "جدول کشورها (بر اساس شدت سیگنال)", reportQuality: "کامل‌بودن گزارش‌دهی", missingWeeks: "هفته‌های بدون گزارش متوالی", adequate: "مناسب", limited: "محدود", batchReported: "گزارش دسته‌ای", insufficientHistory: "سابقه ناکافی",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -84,7 +89,83 @@ export const S_TXT = {
     intro: "First case", r: "Reproduction number (indicative)", noSeries: "No data to show.",
     empty: "No weekly data loaded yet. Run etl.run surv.",
     legend: "Legend", board: "Disease overview", reporting: "reporting countries", epi: "countries with a signal",
+    syntheticSource: "Synthetic test data — do not use for real-world decisions", sourceData: "Data source",
     regions: "WHO regions", source: "Source", mapLabel: "Country status map", loading: "Loading…",
-    table: "Countries (by signal strength)",
+    table: "Countries (by signal strength)", reportQuality: "Reporting completeness", missingWeeks: "Consecutive weeks without reports", adequate: "Adequate", limited: "Limited", batchReported: "Batch reported", insufficientHistory: "Insufficient history",
   },
 };
+
+export interface SourceProfile {
+  code: string; name: string; is_synthetic: boolean; url: string | null;
+  license: string | null; citation: string | null; countries: number;
+  observed_points: number; expected_points: number; completeness: number | null;
+  latest_observation: string | null; weeks_since_latest: number | null;
+  freshness_band: "recent" | "delayed" | "stale" | "unknown";
+  provenance_complete: boolean; profile_scope: "synthetic" | "observed";
+}
+export interface SourceProfilesResp {
+  disease: string; as_of: string; note: string; sources: SourceProfile[];
+}
+
+export interface SourceMonitoringFlag { code: string; severity: "notice" | "warning"; message: string }
+export interface SourceMonitoringRow {
+  code: string; name: string; countries: number; freshness_band: string;
+  completeness: number | null; flags: SourceMonitoringFlag[]; status: "ok" | "notice" | "warning";
+}
+export interface SourceMonitoringResp {
+  disease: string; as_of: string; scope: "current_snapshot"; note: string;
+  rules: { stale_after_weeks: number; delayed_after_weeks: number; minimum_completeness: number };
+  excluded_synthetic_sources: number; sources: SourceMonitoringRow[];
+}
+
+export interface SourceHistorySnapshot {
+  captured_at: string; countries: number; observed_points: number; expected_points: number;
+  completeness: number | null; latest_observation: string | null;
+}
+export interface SourceHistoryChange { code: string; delta?: number; severity: "notice" | "warning" }
+export interface SourceHistoryRow {
+  code: string; name: string; snapshots: SourceHistorySnapshot[];
+  changes: SourceHistoryChange[]; has_baseline: boolean;
+}
+export interface SourceHistoryResp {
+  disease: string; scope: "persisted_snapshots"; note: string; sources: SourceHistoryRow[];
+}
+
+export interface SourceReadinessComponent {
+  key: "freshness" | "completeness" | "provenance"; label: string;
+  score: number | null; weight: number; basis: string;
+}
+export interface SourceReadinessRow {
+  code: string; name: string; operational_readiness_index: number | null;
+  band: "strong" | "moderate" | "limited" | "not_assessable";
+  countries: number; latest_observation: string | null; completeness: number | null;
+  freshness_band: string; provenance_complete: boolean; components: SourceReadinessComponent[];
+}
+export interface SourceReadinessResp {
+  disease: string; as_of: string; scope: "observed_sources_only"; note: string;
+  weights: { freshness: number; completeness: number; provenance: number };
+  bands: { strong_min: number; moderate_min: number };
+  excluded_synthetic_sources: number; sources: SourceReadinessRow[];
+}
+
+export interface SourceObservatoryPoint {
+  date: string; sources_reporting: number; source_country_pairs: number;
+  observed_points: number; expected_points: number;
+  mean_completeness: number | null; point_completeness: number | null;
+}
+export interface SourceObservatoryResp {
+  disease: string; scope: "persisted_real_source_snapshots"; note: string;
+  snapshots: number; timeline: SourceObservatoryPoint[];
+}
+
+export interface SourceAlert {
+  alert_id: string; source_code: string; source_name: string;
+  code: string; severity: "notice" | "warning"; status: "active" | "acknowledged" | "resolved";
+  last_action?: { action: string; actor: string; note: string | null; created_at: string } | null;
+  history?: { action: string; actor: string; note: string | null; created_at: string }[];
+  message: string; observed_at: string; evidence: Record<string, string | number | null>;
+}
+export interface SourceAlertsResp {
+  disease: string; scope: "read_only_operational_alerts"; note: string;
+  active_count: number; alerts: SourceAlert[];
+}

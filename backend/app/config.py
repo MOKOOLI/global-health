@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     redis_url: str | None = None  # shared rate limiting across workers/replicas
     ask_use_llm: bool = False  # let Ollama extract fields when the deterministic parser fails
     public_url: str = "http://localhost:3000"  # used in citations
+    source_alert_admin_key: str | None = None  # required for alert lifecycle writes; never expose to frontend
+    api_access_admin_key: str | None = None  # required for research-access review endpoints; never expose to frontend
 
     @field_validator("database_url")
     @classmethod
