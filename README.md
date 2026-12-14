@@ -255,3 +255,7 @@ Each map shows how many countries/territories have data and, when population fig
 
 ### Source alert lifecycle and administrator protection
 Source intelligence alerts now support an append-only lifecycle audit: acknowledge, resolve, and reopen. Read operations remain public; lifecycle writes require the backend-only `SOURCE_ALERT_ADMIN_KEY` environment variable and the `X-Source-Alert-Admin-Key` request header. If the secret is unset, writes fail closed with HTTP 503; incorrect keys receive HTTP 403. Never put this secret in frontend code or public client configuration. The audit table is created by the application's normal `init_db()` schema initialization. Each transition records the alert ID, source, action, actor, optional note and timestamp. This is an administrator API foundation; a secure admin key-entry workflow in the UI and notification delivery are not included yet.
+
+## Project collaboration
+
+- **Project partner & collaborator:** [fatemengh79@gmail.com](mailto:fatemengh79@gmail.com)
