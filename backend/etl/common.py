@@ -156,11 +156,29 @@ class Run:
         self._started = 0.0
 
     def record(self, **values) -> None:
-        """Add measured connector metrics; unknown values must remain None."""
-        allowed = set(self.metrics)
+        """Validate measured connector metrics before they enter the persisted JSON contract."""
+        import math
+
+        count_fields = {
+            "fetched_rows", "parsed_rows", "rejected_rows", "inserted_rows",
+            "updated_rows", "skipped_rows", "duplicate_rows",
+        }
+        text_fields = {"source_observed_at", "retrieved_at", "error_type"}
+        allowed = set(self.metrics) - {"schema_version", "failure_category"}
         for key, value in values.items():
             if key not in allowed:
                 raise ValueError(f"unsupported ETL metric: {key}")
+            if key in count_fields and value is not None:
+                if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                    raise ValueError(f"{key} must be a non-negative integer or None")
+            elif key == "attempts":
+                if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                    raise ValueError("attempts must be a positive integer")
+            elif key == "duration_ms":
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                    raise ValueError("duration_ms must be a finite non-negative number")
+            elif key in text_fields and value is not None and not isinstance(value, str):
+                raise ValueError(f"{key} must be a string or None")
             self.metrics[key] = value
 
     def __enter__(self):
