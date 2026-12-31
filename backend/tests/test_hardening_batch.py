@@ -173,18 +173,17 @@ def test_feed_manifest_rejects_wrong_field_types(kind, field, value):
 def test_annual_csv_parser_skips_invalid_values_and_confidence_intervals():
     from etl.annual_csv import parse_annual_rows
 
-    payload = (
-        "iso3,year,value,low,high\n"
-        "USA,2020,10,8,12\n"
-        "USA,2021,-1,0,2\n"
-        "USA,2022,4,5,6\n"
-        "USA,2023,4,1,3\n"
-        "USA,2024,nan,0,2\n"
-        "USA,2025,inf,0,2\n"
-        "USA,2026,2,3,1\n"
-        "USA,2026.5,2,1,3\n"
-        "USA,2200,2,1,3\n"
-    )
+    payload = """iso3,year,value,low,high
+USA,2020,10,8,12
+USA,2021,-1,0,2
+USA,2022,4,5,6
+USA,2023,4,1,3
+USA,2024,nan,0,2
+USA,2025,inf,0,2
+USA,2026,2,3,1
+USA,2026.5,2,1,3
+USA,2200,2,1,3
+"""
     rows, unmatched = parse_annual_rows(
         payload, country_col="iso3", year_col="year", value_col="value",
         low_col="low", high_col="high", country_kind="iso3",
@@ -198,7 +197,10 @@ def test_annual_csv_parser_skips_invalid_values_and_confidence_intervals():
 def test_annual_csv_parser_rejects_duplicate_observation_strata():
     from etl.annual_csv import parse_annual_rows
 
-    payload = "iso3,year,value\nUSA,2020,1\nUSA,2020,2\n"
+    payload = """iso3,year,value
+USA,2020,1
+USA,2020,2
+"""
     with pytest.raises(ValueError, match="duplicate annual observation"):
         parse_annual_rows(payload, country_col="iso3", year_col="year", value_col="value")
 
