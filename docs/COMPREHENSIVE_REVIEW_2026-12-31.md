@@ -23,8 +23,17 @@ The site and API readiness were previously observed passing through the schedule
 - Added this preflight to Backend CI and documented it in the README.
 - Added regression tests for duplicate names, enabled NNDSS placeholders, disabled NNDSS templates, unsupported feed kinds, invalid country-key types, and non-boolean enabled flags.
 
-## Findings and required work
+## Expanded implementation batch
 
+- Added a separate liveness endpoint (`/api/health/live`) that remains independent from database readiness (`/api/health/ready`), making container/process health distinct from dependency readiness.
+- Expanded the read-only operations summary with aggregate counts for fresh, stale, failed, never-succeeded and unclassified feeds, a synthetic-source count, and a sanitized latest-failure summary.
+- Hardened Atom XML link serialization by quoting URL attributes with XML-aware attribute escaping; untrusted quote and markup characters cannot break out of the `href` attribute.
+- Made feed-manifest validation non-mutating, retained normalized feed names in returned validated copies, rejected boolean retry counts, normalized selected feed names, and rejected blank or unknown feed filters.
+- Added a broad parameterized backend hardening matrix with more than 100 validation scenarios across manifest shape, field types, enabled flags, retry bounds, selected feed names, NNDSS placeholders/geographies, CSV mapping fields, and safe operational endpoints.
+- Added regression coverage for Atom XML escaping, liveness/readiness separation, security headers, operations-summary privacy and feed freshness aggregates.
+- CI now runs Python bytecode compilation before pytest.
+
+## Findings and required work
 ### 1. Data infrastructure and schema evolution
 - `backend/app/db.py:init_db()` calls SQLAlchemy `Base.metadata.create_all(engine)` at application startup.
 - There is no migration framework or versioned migration history in the reviewed main tree.
