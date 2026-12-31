@@ -516,3 +516,40 @@ def test_etl_metrics_api_whitelist_preserves_supported_operational_fields(metric
     result = _etl_metrics(record)
     assert result[metric] == value
     assert "secret" not in result and "error" not in result
+
+
+
+@pytest.mark.parametrize("field,value", [
+    ("fetched_rows", -1), ("parsed_rows", -1), ("rejected_rows", -1),
+    ("inserted_rows", -1), ("updated_rows", -1), ("skipped_rows", -1),
+    ("duplicate_rows", -1), ("fetched_rows", True), ("parsed_rows", 1.5),
+    ("attempts", 0), ("attempts", False), ("duration_ms", -1),
+    ("duration_ms", float("nan")), ("duration_ms", float("inf")),
+    ("source_observed_at", 2026), ("error_type", 123),
+])
+def test_run_metric_contract_rejects_invalid_types_and_ranges(field, value):
+    with SessionLocal() as db:
+        run = Run(db, "test:metric-validation")
+        with pytest.raises(ValueError):
+            run.record(**{field: value})
+
+
+@pytest.mark.parametrize("field,value", [
+    ("fetched_rows", 0), ("parsed_rows", 12), ("rejected_rows", 0),
+    ("inserted_rows", 1), ("updated_rows", 2), ("skipped_rows", 0),
+    ("duplicate_rows", 0), ("attempts", 1), ("duration_ms", 0.0),
+    ("source_observed_at", None), ("source_observed_at", "2026-12-30"),
+    ("error_type", None), ("error_type", "ValueError"),
+])
+def test_run_metric_contract_accepts_valid_values(field, value):
+    with SessionLocal() as db:
+        run = Run(db, "test:metric-valid")
+        run.record(**{field: value})
+        assert run.metrics[field] == value
+
+
+def test_run_metric_contract_does_not_allow_schema_version_override():
+    with SessionLocal() as db:
+        run = Run(db, "test:metric-version")
+        with pytest.raises(ValueError, match="unsupported ETL metric"):
+            run.record(schema_version=99)
