@@ -46,8 +46,64 @@ def _dispatch(db: Session, feed: dict) -> dict:
     raise ValueError(f"unknown feed kind {k!r}")
 
 
+def validate_feeds(feeds: object) -> list[dict]:
+    """Validate the complete feed manifest before any network or database work."""
+    if not isinstance(feeds, list):
+        raise ValueError("feed manifest must be a JSON array")
+
+    required_by_kind = {
+        "who-gho": set(),
+        "who-don": set(),
+        "cdc-han": set(),
+        "owid-mpox": set(),
+        "who-covid": set(),
+        "delphi-fluview": set(),
+        "cdc-nndss": {"disease", "label", "geo"},
+        "csv": {"source", "disease", "date_col", "value_col", "country_col"},
+    }
+    names: set[str] = set()
+    validated: list[dict] = []
+    for index, feed in enumerate(feeds):
+        where = f"feed[{index}]"
+        if not isinstance(feed, dict):
+            raise ValueError(f"{where} must be an object")
+        name, kind = feed.get("name"), feed.get("kind")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError(f"{where}.name must be a non-empty string")
+        if name in names:
+            raise ValueError(f"duplicate feed name: {name!r}")
+        names.add(name)
+        if kind not in required_by_kind:
+            raise ValueError(f"{where}.kind is unsupported: {kind!r}")
+        enabled = feed.get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise ValueError(f"{where}.enabled must be a boolean")
+        missing = sorted(key for key in required_by_kind[kind] if key not in feed or feed[key] in (None, "", []))
+        if enabled and missing:
+            raise ValueError(f"{where} ({name}) is missing required fields: {', '.join(missing)}")
+        if kind == "cdc-nndss" and enabled:
+            values = [feed.get("label"), *(feed.get("geo") or [])]
+            if any(isinstance(v, str) and "FILL_ME" in v.upper() for v in values):
+                raise ValueError(f"{where} ({name}) still contains FILL_ME placeholders")
+            if not isinstance(feed.get("geo"), list) or not feed["geo"]:
+                raise ValueError(f"{where}.geo must be a non-empty array")
+        if kind == "csv" and enabled:
+            if feed.get("country_kind", "iso3") not in ("iso3", "iso2", "name"):
+                raise ValueError(f"{where}.country_kind must be iso3, iso2, or name")
+            if "cumulative" in feed and not isinstance(feed["cumulative"], bool):
+                raise ValueError(f"{where}.cumulative must be a boolean")
+        validated.append(feed)
+    return validated
+
+
 def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEEDS, retries: int = 2) -> dict:
-    feeds = json.loads(feeds_path.read_text())
+    if not isinstance(retries, int) or retries < 0 or retries > 10:
+        raise ValueError("retries must be an integer between 0 and 10")
+    feeds = validate_feeds(json.loads(feeds_path.read_text()))
+    available = {feed["name"] for feed in feeds}
+    unknown = sorted(set(only or []) - available)
+    if unknown:
+        raise ValueError(f"unknown feed name(s): {', '.join(unknown)}")
     report = {}
     for feed in feeds:
         name = feed["name"]
