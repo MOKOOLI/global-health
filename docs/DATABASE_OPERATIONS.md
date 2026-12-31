@@ -49,8 +49,7 @@ ALLOW_DATABASE_RESTORE=YES \
 scripts/restore.sh backups/gh-YYYYMMDDTHHMMSSZ.sql.gz
 ```
 
-The script checks the URL database name against the explicit confirmation and
-does not drop the database. A successful psql exit is not enough: compare critical
+The script checks the URL database name against the explicit confirmation, queries PostgreSQL to refuse any target containing user tables, and does not drop the database. A successful psql exit is not enough: compare critical
 table row counts, run migration status, API readiness, representative API queries,
 foreign-key checks, and application smoke tests. Record elapsed restore time and
 data-loss window. Do not claim RPO/RTO until repeated timed drills have evidence.
