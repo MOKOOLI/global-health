@@ -246,5 +246,7 @@ def test_weekly_surveillance_writer_accepts_nonnegative_monday_counts():
     from etl.surveillance import write_weekly
 
     with SessionLocal() as db:
-        result = write_weekly(db, "covid-19", "TEST_WEEKLY", {"USA": {date(2024, 1, 1): 0, date(2024, 1, 8): 5}})
-    assert result["series"] == 1 and result["rows"] == 2
+        result = write_weekly(db, "covid-19", "TEST_WEEKLY", {"USA": {
+            date(2024, 1, 1): 0, date(2024, 1, 7): 2, date(2024, 1, 8): 5,
+        }})
+    assert result["series"] == 1 and result["rows"] == 3
