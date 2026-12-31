@@ -78,11 +78,14 @@ const labels = {
     dataFreshness: "Data freshness",
     dataAge: "Observation age (days)",
     recentRuns: "Recent ETL executions",
+    fetched: "Fetched",
     parsed: "Parsed",
     inserted: "Inserted",
     updated: "Updated",
     unchanged: "Unchanged",
     rejected: "Rejected",
+    duplicates: "Duplicates",
+    skipped: "Skipped",
     attempts: "Attempts",
     duration: "Duration (ms)",
     sourceObserved: "Source observation date",
@@ -130,11 +133,14 @@ const labels = {
     dataFreshness: "تازگی خود داده",
     dataAge: "سن داده (روز)",
     recentRuns: "اجراهای اخیر ETL",
+    fetched: "دریافت‌شده",
     parsed: "پردازش‌شده",
     inserted: "درج‌شده",
     updated: "به‌روزرسانی‌شده",
     unchanged: "بدون تغییر",
     rejected: "ردشده",
+    duplicates: "تکراری",
+    skipped: "نادیده‌گرفته‌شده",
     attempts: "تلاش",
     duration: "مدت (میلی‌ثانیه)",
     sourceObserved: "تاریخ مشاهده در منبع",
@@ -264,17 +270,17 @@ export default function OperationsPage() {
           {runs.length === 0 ? <p>{t.noRuns}</p> : <div className="ops-table-wrap">
             <table className="ops-table">
               <thead><tr>
-                <th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.parsed}</th>
+                <th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.fetched}</th><th scope="col">{t.parsed}</th>
                 <th scope="col">{t.inserted}</th><th scope="col">{t.updated}</th><th scope="col">{t.unchanged}</th>
-                <th scope="col">{t.rejected}</th><th scope="col">{t.attempts}</th><th scope="col">{t.duration}</th>
+                <th scope="col">{t.rejected}</th><th scope="col">{t.duplicates}</th><th scope="col">{t.skipped}</th><th scope="col">{t.attempts}</th><th scope="col">{t.duration}</th>
                 <th scope="col">{t.sourceObserved}</th><th scope="col">{t.failureCategory}</th>
               </tr></thead>
               <tbody>{runs.map((run) => <tr key={run.id}>
                 <th scope="row">{run.job}</th>
                 <td><span className={`ops-pill ${run.status === "ok" ? "ops-pill-good" : run.status === "failed" ? "ops-pill-bad" : ""}`}>{status(run.status)}</span></td>
-                <td>{number(run.metrics.parsed_rows)}</td><td>{number(run.metrics.inserted_rows)}</td>
+                <td>{number(run.metrics.fetched_rows)}</td><td>{number(run.metrics.parsed_rows)}</td><td>{number(run.metrics.inserted_rows)}</td>
                 <td>{number(run.metrics.updated_rows)}</td><td>{number(run.metrics.unchanged_rows)}</td>
-                <td>{number(run.metrics.rejected_rows)}</td><td>{number(run.metrics.attempts)}</td>
+                <td>{number(run.metrics.rejected_rows)}</td><td>{number(run.metrics.duplicate_rows)}</td><td>{number(run.metrics.skipped_rows)}</td><td>{number(run.metrics.attempts)}</td>
                 <td>{number(run.metrics.duration_ms)}</td><td>{run.metrics.source_observed_at ?? "—"}</td>
                 <td>{run.metrics.failure_category ?? "—"}</td>
               </tr>)}</tbody>
