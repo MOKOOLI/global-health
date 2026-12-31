@@ -250,3 +250,19 @@ def test_weekly_surveillance_writer_accepts_nonnegative_monday_counts():
             date(2024, 1, 1): 0, date(2024, 1, 7): 2, date(2024, 1, 8): 5,
         }})
     assert result["series"] == 1 and result["rows"] == 3
+
+def test_annual_loader_skips_unknown_iso3_without_foreign_key_failure(client, tmp_path):
+    from etl.annual_csv import load_annual_csv
+
+    source = tmp_path / "unknown-country.csv"
+    source.write_text("iso3,year,value\nZZZ,2020,12\nUSA,2020,8\n", encoding="utf-8")
+    with SessionLocal() as db:
+        result = load_annual_csv(
+            db, str(source), source_code="TEST_UNKNOWN_ISO3", source_name="Unknown country fixture",
+            license="CC0", citation="Test fixture", disease="tuberculosis", measure="incidence",
+            unit="per_100k", indicator_code="test-unknown-iso3", name_en="Unknown ISO3 test",
+            country_col="iso3", year_col="year", value_col="value", country_kind="iso3",
+        )
+    assert result["rows"] == 1
+    assert result["n_unmatched"] == 1
+    assert "ZZZ" in result["unmatched_countries"]
