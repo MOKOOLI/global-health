@@ -121,26 +121,74 @@ def with_retry(db: Session, fn, tries: int = 4):
 
 
 class Run:
-    """Context manager that records an ETL run in the etl_run table."""
+    """Persist a structured, backwards-compatible ETL execution record.
+
+    Existing columns are retained: operational metrics live in JSON in message,
+    so this observability layer does not require a risky production schema change.
+    """
 
     def __init__(self, db: Session, job: str):
         self.db, self.job = db, job
         self.rec = EtlRun(job=job)
         self.rows = 0
+        self.metrics: dict = {
+            "schema_version": 1,
+            "fetched_rows": None,
+            "parsed_rows": None,
+            "rejected_rows": 0,
+            "inserted_rows": 0,
+            "updated_rows": 0,
+            "skipped_rows": 0,
+            "attempts": 1,
+            "source_observed_at": None,
+        }
+        self._started = 0.0
+
+    def record(self, **values) -> None:
+        """Add measured connector metrics; unknown values must remain None."""
+        allowed = set(self.metrics)
+        for key, value in values.items():
+            if key not in allowed:
+                raise ValueError(f"unsupported ETL metric: {key}")
+            self.metrics[key] = value
 
     def __enter__(self):
+        from time import monotonic
+
+        self._started = monotonic()
         self.db.add(self.rec)
-        self.db.commit()      # persist the run record so a rollback during a retry cannot lose it
+        self.db.commit()
         return self
 
     def __exit__(self, exc_type, exc, tb):
+        import json
+        from datetime import timezone
+        from time import monotonic
+
         if exc:
-            self.db.rollback()          # discard the failed work first; the run record itself was committed at start
+            self.db.rollback()
         self.rec.finished_at = datetime.utcnow()
         self.rec.rows_written = self.rows
         self.rec.status = "failed" if exc_type else "ok"
+        self.metrics["duration_ms"] = round((monotonic() - self._started) * 1000, 2)
+        self.metrics["retrieved_at"] = self.rec.started_at.replace(tzinfo=timezone.utc).isoformat()
         if exc:
-            self.rec.message = str(exc)[:2000]
+            message = str(exc)
+            lower = message.lower()
+            if any(token in lower for token in ("http", "timeout", "connection", "network", "dns")):
+                category = "transport"
+            elif any(token in lower for token in ("database", "sql", "integrity", "constraint")):
+                category = "database"
+            elif any(token in lower for token in ("unexpected", "column", "parse", "format", "schema", "invalid")):
+                category = "schema_or_parse"
+            else:
+                category = "processing"
+            self.metrics["failure_category"] = category
+            self.metrics["error_type"] = type(exc).__name__
+            self.metrics["error"] = message[:1200]
+        else:
+            self.metrics["failure_category"] = None
+        self.rec.message = json.dumps(self.metrics, ensure_ascii=False, default=str)
         self.db.add(self.rec)
         self.db.commit()
         return False
