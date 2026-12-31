@@ -143,6 +143,7 @@ def load_annual_csv(db: Session, path: str, *, source_code: str, source_name: st
             rejected_rows=parse_metrics.get("rejected_rows", 0) + len(unknown_iso3),
             inserted_rows=write_metrics.get("inserted_rows", 0),
             updated_rows=write_metrics.get("updated_rows", 0),
+            unchanged_rows=write_metrics.get("unchanged_rows", 0),
             duplicate_rows=write_metrics.get("duplicate_rows", 0),
             skipped_rows=parse_metrics.get("skipped_rows", 0),
             source_observed_at=str(max((row["year"] for row in rows), default="")) or None,
