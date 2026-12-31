@@ -101,7 +101,7 @@ def _etl_metrics(record: EtlRun) -> dict:
         return {"legacy_message_present": True}
     keys = (
         "fetched_rows", "parsed_rows", "rejected_rows", "inserted_rows",
-        "updated_rows", "skipped_rows", "duplicate_rows", "attempts", "source_observed_at",
+        "updated_rows", "skipped_rows", "duplicate_rows", "unchanged_rows", "attempts", "source_observed_at",
         "retrieved_at", "duration_ms", "failure_category", "error_type",
     )
     return {key: payload.get(key) for key in keys if key in payload}
