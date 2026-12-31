@@ -129,3 +129,8 @@ def test_feed_manifest_validation_rejects_unknown_kind_and_bad_country_kind():
 def test_feed_manifest_validation_rejects_non_boolean_enabled():
     with pytest.raises(ValueError, match="enabled must be a boolean"):
         live.validate_feeds([{"name": "who", "kind": "who-gho", "enabled": "yes"}])
+
+
+def test_feed_manifest_validation_normalizes_feed_names():
+    result = live.validate_feeds([{"name": "  who-gho  ", "kind": "who-gho"}])
+    assert result[0]["name"] == "who-gho"
