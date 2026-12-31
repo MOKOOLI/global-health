@@ -439,3 +439,25 @@ def test_ops_summary_includes_only_safe_failure_classification(client):
     with SessionLocal() as db:
         db.delete(db.scalar(select(EtlRun).where(EtlRun.job == "test:safe-failure")))
         db.commit()
+
+
+
+@pytest.mark.parametrize("observed,expected_hours,source_code,expected_age,expected_state", [
+    (date(2026, 12, 29), 240, "OWID_MPOX", 2, "fresh"),
+    (date(2026, 12, 1), 240, "OWID_MPOX", 30, "stale"),
+    (date(2027, 1, 2), 240, "OWID_MPOX", -2, "future_dated"),
+    (None, 240, "OWID_MPOX", None, "no_observations"),
+    (None, 240, None, None, "not_applicable"),
+    (date(2026, 12, 20), None, "UNKNOWN", 11, "unclassified"),
+])
+def test_observation_freshness_policy_is_independent_and_explicit(
+    observed, expected_hours, source_code, expected_age, expected_state
+):
+    from datetime import datetime
+    from app.routes_extra import _observation_freshness
+
+    age, state = _observation_freshness(
+        observed, datetime(2026, 12, 31, 12, 0, 0), expected_hours, source_code
+    )
+    assert age == expected_age
+    assert state == expected_state
