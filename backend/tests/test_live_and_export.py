@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import apikeys  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
-from app.models import EtlRun  # noqa: E402
+from app.models import EtlRun, Observation  # noqa: E402
 from etl.common import Run, get_or_create_source, upsert_indicator, upsert_observations  # noqa: E402
 from app.main import app, limiter  # noqa: E402
 from app.routes_extra import _surveillance_source_code  # noqa: E402
