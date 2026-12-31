@@ -301,3 +301,52 @@ def test_backup_script_completes_with_mocked_pg_dump_and_checksum(tmp_path):
         capture_output=True, text=True,
     )
     assert verified.returncode == 0, verified.stdout + verified.stderr
+
+
+
+def _install_fake_psql(tmp_path: Path, script: str) -> Path:
+    bindir = tmp_path / "psql-bin"
+    bindir.mkdir()
+    fake = bindir / "psql"
+    fake.write_text("#!/usr/bin/env bash\n" + script)
+    fake.chmod(0o755)
+    return bindir
+
+
+def test_restore_refuses_nonempty_database_before_streaming_dump(tmp_path):
+    import os
+
+    backup = tmp_path / "nonempty.sql.gz"
+    _write_test_dump(backup)
+    bindir = _install_fake_psql(tmp_path, "printf '2\\n'\n")
+    env = dict(os.environ, DATABASE_URL="postgresql://localhost/disposable",
+               RESTORE_CONFIRM_DATABASE="disposable", ALLOW_DATABASE_RESTORE="YES",
+               PATH=f"{bindir}:{os.environ['PATH']}")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "restore.sh"), str(backup)],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 11
+    assert "target database is not empty" in result.stderr
+
+
+def test_restore_streams_only_after_empty_database_check(tmp_path):
+    import os
+
+    backup = tmp_path / "empty-target.sql.gz"
+    _write_test_dump(backup)
+    bindir = _install_fake_psql(
+        tmp_path,
+        'if [[ ! -f "$PSQL_STATE" ]]; then touch "$PSQL_STATE"; printf "0\\n"; else cat >/dev/null; fi\n',
+    )
+    state = tmp_path / "psql-called"
+    env = dict(os.environ, DATABASE_URL="postgresql+psycopg://localhost/disposable",
+               RESTORE_CONFIRM_DATABASE="disposable", ALLOW_DATABASE_RESTORE="YES",
+               PSQL_STATE=str(state), PATH=f"{bindir}:{os.environ['PATH']}")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "restore.sh"), str(backup)],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert state.is_file()
+    assert "restore command completed" in result.stdout
