@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 from pathlib import Path
 
 from sqlalchemy import select
@@ -27,21 +28,26 @@ def _num(x: str) -> float | None:
     if x in ("", "NA", "N/A", "-", "..", "null"):
         return None
     try:
-        return float(x)
+        value = float(x)
     except ValueError:
         return None
+    return value if math.isfinite(value) else None
 
 
 def parse_annual_rows(text: str, *, country_col: str, year_col: str, value_col: str, country_kind: str = "iso3",
                       low_col: str | None = None, high_col: str | None = None, sex_col: str | None = None,
                       sex_map: dict[str, str] | None = None, filters: dict[str, str] | None = None,
                       lookup: dict | None = None, data_quality: str = "estimated") -> tuple[list[dict], list[str]]:
+    if country_kind not in ("iso3", "iso2", "name"):
+        raise ValueError("country_kind must be iso3, iso2, or name")
+    if data_quality not in ("reported", "estimated", "modeled"):
+        raise ValueError("data_quality must be reported, estimated, or modeled")
     reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
     cols = reader.fieldnames or []
     for c in (country_col, year_col, value_col):
         if c not in cols:
             raise ValueError(f"column {c!r} not in file; columns are {cols}")
-    rows, unmatched = [], set()
+    rows, unmatched, seen = [], set(), set()
     smap = {**SEX_DEFAULT, **{k.lower(): v for k, v in (sex_map or {}).items()}}
     for r in reader:
         if filters and any((r.get(k) or "").strip() != v for k, v in filters.items()):
@@ -54,20 +60,36 @@ def parse_annual_rows(text: str, *, country_col: str, year_col: str, value_col: 
             unmatched.add(key)
             continue
         try:
-            year = int(float(r[year_col]))
+            year_number = float(r[year_col])
+            if not math.isfinite(year_number) or not year_number.is_integer():
+                continue
+            year = int(year_number)
         except (TypeError, ValueError):
             continue
+        if not 1800 <= year <= 2100:
+            continue
         val = _num(r[value_col])
-        if val is None:
+        if val is None or val < 0:
+            continue
+        low = _num(r[low_col]) if low_col else None
+        high = _num(r[high_col]) if high_col else None
+        if (low is not None and low < 0) or (high is not None and high < 0):
+            continue
+        if low is not None and high is not None and low > high:
+            continue
+        if (low is not None and low > val) or (high is not None and high < val):
             continue
         sex = "ALL"
         if sex_col:
             sex = smap.get((r.get(sex_col) or "").strip().lower(), "")
             if not sex:
                 continue  # unknown sex label: skip rather than guess
+        key_tuple = (iso, year, sex, "ALL")
+        if key_tuple in seen:
+            raise ValueError(f"duplicate annual observation key at row {reader.line_num}: {key_tuple}")
+        seen.add(key_tuple)
         rows.append(dict(country_iso3=iso, year=year, sex=sex, age_group="ALL", value=val,
-                         low=_num(r[low_col]) if low_col else None, high=_num(r[high_col]) if high_col else None,
-                         data_quality=data_quality))
+                         low=low, high=high, data_quality=data_quality))
     return rows, sorted(unmatched)
 
 
