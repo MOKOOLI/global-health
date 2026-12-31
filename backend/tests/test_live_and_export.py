@@ -175,7 +175,7 @@ def test_live_retry_attempts_are_reported(tmp_path, monkeypatch):
         report = live.run_live(db, feeds_path=manifest, retries=1)
     assert report["retry"]["status"] == "ok"
     assert report["retry"]["attempts"] == 2
-    assert report["retry"]["yield_state"] == "rows_written"
+    assert report["retry"]["yield_state"] == "new_rows_inserted"
 
 
 def test_run_persists_versioned_success_metrics_and_duration():
