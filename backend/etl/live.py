@@ -84,6 +84,17 @@ def validate_feeds(feeds: object) -> list[dict]:
         missing = sorted(key for key in required_by_kind[kind] if key not in feed or feed[key] in (None, "", []))
         if enabled and missing:
             raise ValueError(f"{where} ({name}) is missing required fields: {', '.join(missing)}")
+        if enabled and kind == "cdc-nndss":
+            for key in ("disease", "label"):
+                if not isinstance(feed.get(key), str) or not feed[key].strip():
+                    raise ValueError(f"{where}.{key} must be a non-empty string")
+        if enabled and kind == "csv":
+            for key in ("source", "disease", "date_col", "value_col", "country_col"):
+                if not isinstance(feed.get(key), str) or not feed[key].strip():
+                    raise ValueError(f"{where}.{key} must be a non-empty string")
+        if kind == "who-gho" and "only" in feed:
+            if not isinstance(feed["only"], list) or not all(isinstance(value, str) and value.strip() for value in feed["only"]):
+                raise ValueError(f"{where}.only must be an array of non-empty indicator strings")
         if kind == "cdc-nndss" and enabled:
             if not isinstance(feed.get("geo"), list) or not feed["geo"] or not all(
                 isinstance(value, str) and value.strip() for value in feed["geo"]
