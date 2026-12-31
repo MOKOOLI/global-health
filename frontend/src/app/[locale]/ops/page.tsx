@@ -15,6 +15,8 @@ type Job = {
   expected_interval_hours?: number | null;
   feed_class?: string;
   latest_observation_date?: string | null;
+  observation_age_days?: number | null;
+  data_freshness_state?: string;
 };
 type Signal = {
   disease: string;
@@ -25,13 +27,37 @@ type Signal = {
   countries_to_review: number;
   note: string;
 };
+type EtlMetrics = {
+  fetched_rows?: number | null;
+  parsed_rows?: number | null;
+  rejected_rows?: number;
+  inserted_rows?: number;
+  updated_rows?: number;
+  unchanged_rows?: number;
+  duplicate_rows?: number;
+  skipped_rows?: number;
+  attempts?: number;
+  duration_ms?: number;
+  source_observed_at?: string | null;
+  failure_category?: string | null;
+};
+type EtlRun = {
+  id: number;
+  job: string;
+  status: string;
+  started_at: string | null;
+  finished_at: string | null;
+  rows_written: number;
+  metrics: EtlMetrics;
+};
 type Summary = {
   generated_at: string;
   database: string;
   counts: Record<string, number>;
   source_jobs: Job[];
   signals_for_review: Signal[];
-  latest_etl: null | { job: string; status: string; started_at: string; finished_at: string | null; rows_written: number };
+  latest_etl: null | { job: string; status: string; started_at: string; finished_at: string | null; rows_written: number; metrics?: EtlMetrics };
+  observation_freshness?: Record<string, number>;
   safety_note: string;
 };
 
@@ -49,6 +75,19 @@ const labels = {
     freshness: "Ingestion freshness",
     cadence: "Expected interval (h)",
     observationDate: "Latest observation date",
+    dataFreshness: "Data freshness",
+    dataAge: "Observation age (days)",
+    recentRuns: "Recent ETL executions",
+    parsed: "Parsed",
+    inserted: "Inserted",
+    updated: "Updated",
+    unchanged: "Unchanged",
+    rejected: "Rejected",
+    attempts: "Attempts",
+    duration: "Duration (ms)",
+    sourceObserved: "Source observation date",
+    noRuns: "No recent ETL executions.",
+    failureCategory: "Failure category",
     fresh: "Fresh",
     stale: "Stale",
     never: "Never succeeded",
@@ -88,6 +127,19 @@ const labels = {
     freshness: "تازگی دریافت",
     cadence: "فاصله مورد انتظار (ساعت)",
     observationDate: "آخرین تاریخ مشاهده داده",
+    dataFreshness: "تازگی خود داده",
+    dataAge: "سن داده (روز)",
+    recentRuns: "اجراهای اخیر ETL",
+    parsed: "پردازش‌شده",
+    inserted: "درج‌شده",
+    updated: "به‌روزرسانی‌شده",
+    unchanged: "بدون تغییر",
+    rejected: "ردشده",
+    attempts: "تلاش",
+    duration: "مدت (میلی‌ثانیه)",
+    sourceObserved: "تاریخ مشاهده در منبع",
+    noRuns: "اجرای اخیر ETL ثبت نشده است.",
+    failureCategory: "دسته خطا",
     fresh: "به‌روز",
     stale: "قدیمی",
     never: "بدون اجرای موفق",
@@ -121,6 +173,7 @@ export default function OperationsPage() {
   const fa = locale === "fa";
   const t = fa ? labels.fa : labels.en;
   const [data, setData] = useState<Summary | null>(null);
+  const [runs, setRuns] = useState<EtlRun[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -129,12 +182,17 @@ export default function OperationsPage() {
     let active = true;
     setLoading(true);
     setError("");
-    fetch(`/api/ops/summary?lang=${fa ? "fa" : "en"}`, { cache: "no-store" })
-      .then(async (r) => {
-        if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
-        return (await r.json()) as Summary;
+    Promise.all([
+      fetch(`/api/ops/summary?lang=${fa ? "fa" : "en"}`, { cache: "no-store" }),
+      fetch("/api/ops/etl-runs?limit=20", { cache: "no-store" }),
+    ])
+      .then(async ([summaryResponse, runsResponse]) => {
+        if (!summaryResponse.ok || !runsResponse.ok) throw new Error("Operations data unavailable");
+        return Promise.all([summaryResponse.json() as Promise<Summary>, runsResponse.json() as Promise<{ runs: EtlRun[] }>]);
       })
-      .then((v) => { if (active) setData(v); })
+      .then(([summary, history]) => {
+        if (active) { setData(summary); setRuns(history.runs); }
+      })
       .catch(() => { if (active) setError(t.error); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -175,12 +233,12 @@ export default function OperationsPage() {
           <div className="ops-section-heading"><h2 id="ops-feeds">{t.feeds}</h2><span>{t.generated}: {date(data.generated_at)}</span></div>
           <div className="ops-table-wrap">
             <table className="ops-table">
-              <thead><tr><th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.freshness}</th><th scope="col">{t.lastSuccess}</th><th scope="col">{t.age}</th><th scope="col">{t.observationDate}</th><th scope="col">{t.cadence}</th><th scope="col">{t.rows}</th></tr></thead>
+              <thead><tr><th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.freshness}</th><th scope="col">{t.dataFreshness}</th><th scope="col">{t.lastSuccess}</th><th scope="col">{t.age}</th><th scope="col">{t.observationDate}</th><th scope="col">{t.dataAge}</th><th scope="col">{t.cadence}</th><th scope="col">{t.rows}</th></tr></thead>
               <tbody>{data.source_jobs.map((job) => <tr key={job.job}>
                 <th scope="row">{job.job}</th>
                 <td><span className={`ops-pill ${job.last_status === "ok" ? "ops-pill-good" : job.last_status === "failed" ? "ops-pill-bad" : ""}`}>{status(job.last_status)}</span>{job.last_failure_message && <small className="ops-error">{job.last_failure_message}</small>}</td>
                 <td><span className={`ops-pill ${job.freshness_state === "fresh" ? "ops-pill-good" : job.freshness_state === "stale" || job.freshness_state === "failed" ? "ops-pill-bad" : ""}`}>{freshness(job.freshness_state)}</span></td>
-                <td>{date(job.last_ok)}</td><td>{job.latest_observation_date ?? "—"}</td><td>{job.age_hours == null ? "—" : number(job.age_hours)}</td><td>{number(job.expected_interval_hours)}</td><td>{number(job.last_ok_rows)}</td>
+                <td><span className={`ops-pill ${job.data_freshness_state === "fresh" ? "ops-pill-good" : job.data_freshness_state === "stale" || job.data_freshness_state === "future_dated" ? "ops-pill-bad" : ""}`}>{freshness(job.data_freshness_state)}</span></td><td>{date(job.last_ok)}</td><td>{job.age_hours == null ? "—" : number(job.age_hours)}</td><td>{job.latest_observation_date ?? "—"}</td><td>{number(job.observation_age_days)}</td><td>{number(job.expected_interval_hours)}</td><td>{number(job.last_ok_rows)}</td>
               </tr>)}</tbody>
             </table>
           </div>
@@ -199,6 +257,29 @@ export default function OperationsPage() {
         <section className="ops-section" aria-labelledby="ops-latest">
           <h2 id="ops-latest">{t.latest}</h2>
           {data.latest_etl ? <p><strong>{data.latest_etl.job}</strong> · {status(data.latest_etl.status)} · {date(data.latest_etl.finished_at)} · {number(data.latest_etl.rows_written)} {t.rows}</p> : <p>{t.noRun}</p>}
+        </section>
+
+        <section className="ops-section" aria-labelledby="ops-history">
+          <div className="ops-section-heading"><h2 id="ops-history">{t.recentRuns}</h2><span>{number(runs.length)}</span></div>
+          {runs.length === 0 ? <p>{t.noRuns}</p> : <div className="ops-table-wrap">
+            <table className="ops-table">
+              <thead><tr>
+                <th scope="col">{t.source}</th><th scope="col">{t.status}</th><th scope="col">{t.parsed}</th>
+                <th scope="col">{t.inserted}</th><th scope="col">{t.updated}</th><th scope="col">{t.unchanged}</th>
+                <th scope="col">{t.rejected}</th><th scope="col">{t.attempts}</th><th scope="col">{t.duration}</th>
+                <th scope="col">{t.sourceObserved}</th><th scope="col">{t.failureCategory}</th>
+              </tr></thead>
+              <tbody>{runs.map((run) => <tr key={run.id}>
+                <th scope="row">{run.job}</th>
+                <td><span className={`ops-pill ${run.status === "ok" ? "ops-pill-good" : run.status === "failed" ? "ops-pill-bad" : ""}`}>{status(run.status)}</span></td>
+                <td>{number(run.metrics.parsed_rows)}</td><td>{number(run.metrics.inserted_rows)}</td>
+                <td>{number(run.metrics.updated_rows)}</td><td>{number(run.metrics.unchanged_rows)}</td>
+                <td>{number(run.metrics.rejected_rows)}</td><td>{number(run.metrics.attempts)}</td>
+                <td>{number(run.metrics.duration_ms)}</td><td>{run.metrics.source_observed_at ?? "—"}</td>
+                <td>{run.metrics.failure_category ?? "—"}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
         </section>
 
         <section className="ops-note" aria-labelledby="ops-note-title">
