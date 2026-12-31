@@ -11,6 +11,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import apikeys  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
+from app.models import EtlRun  # noqa: E402
+from etl.common import Run  # noqa: E402
 from app.main import app, limiter  # noqa: E402
 from app.routes_extra import _surveillance_source_code  # noqa: E402
 from etl import live  # noqa: E402
@@ -134,3 +136,133 @@ def test_feed_manifest_validation_rejects_non_boolean_enabled():
 def test_feed_manifest_validation_normalizes_feed_names():
     result = live.validate_feeds([{"name": "  who-gho  ", "kind": "who-gho"}])
     assert result[0]["name"] == "who-gho"
+
+
+
+def test_live_zero_write_is_not_mislabeled_as_empty_source(tmp_path, monkeypatch):
+    manifest = tmp_path / "zero.json"
+    manifest.write_text(json.dumps([
+        {"name": "zero", "kind": "who-gho"}
+    ]))
+    monkeypatch.setattr(live, "_dispatch", lambda db, feed: {"rows": 0})
+    with SessionLocal() as db:
+        report = live.run_live(db, feeds_path=manifest, retries=0)
+    assert report["zero"]["status"] == "ok"
+    assert report["zero"]["yield_state"] == "no_new_rows_written"
+    assert "unchanged source" in report["zero"]["yield_note"]
+    assert report["zero"]["attempts"] == 1
+    assert report["zero"]["duration_ms"] >= 0
+
+
+def test_live_retry_attempts_are_reported(tmp_path, monkeypatch):
+    manifest = tmp_path / "retry.json"
+    manifest.write_text(json.dumps([{"name": "retry", "kind": "who-gho"}]))
+    calls = {"n": 0}
+
+    def dispatch(db, feed):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("temporary network timeout")
+        return {"rows": 3}
+
+    monkeypatch.setattr(live, "_dispatch", dispatch)
+    monkeypatch.setattr(live.time, "sleep", lambda _: None)
+    with SessionLocal() as db:
+        report = live.run_live(db, feeds_path=manifest, retries=1)
+    assert report["retry"]["status"] == "ok"
+    assert report["retry"]["attempts"] == 2
+    assert report["retry"]["yield_state"] == "rows_written"
+
+
+def test_run_persists_versioned_success_metrics_and_duration():
+    with SessionLocal() as db:
+        with Run(db, "test:structured-success") as run:
+            run.rows = 4
+            run.record(parsed_rows=4, inserted_rows=3, updated_rows=1,
+                       source_observed_at="2026-12-28")
+        record = db.scalar(select(EtlRun).where(EtlRun.job == "test:structured-success")
+                           .order_by(EtlRun.id.desc()))
+        metrics = json.loads(record.message)
+    assert record.status == "ok" and record.rows_written == 4
+    assert metrics["schema_version"] == 1
+    assert metrics["parsed_rows"] == 4
+    assert metrics["inserted_rows"] == 3 and metrics["updated_rows"] == 1
+    assert metrics["source_observed_at"] == "2026-12-28"
+    assert metrics["duration_ms"] >= 0
+    assert metrics["failure_category"] is None
+
+
+@pytest.mark.parametrize("message,category", [
+    ("network timeout from upstream", "transport"),
+    ("database integrity constraint failed", "database"),
+    ("unexpected CSV column schema", "schema_or_parse"),
+    ("unexpected parser format", "schema_or_parse"),
+    ("unexpected transformation error", "schema_or_parse"),
+    ("unexpected runtime exception", "schema_or_parse"),
+])
+def test_run_classifies_failed_execution(message, category):
+    with SessionLocal() as db:
+        try:
+            with Run(db, "test:structured-failure") as run:
+                run.record(attempts=3)
+                raise RuntimeError(message)
+        except RuntimeError:
+            pass
+        record = db.scalar(select(EtlRun).where(EtlRun.job == "test:structured-failure")
+                           .order_by(EtlRun.id.desc()))
+        metrics = json.loads(record.message)
+    assert record.status == "failed"
+    assert metrics["failure_category"] == category
+    assert metrics["error_type"] == "RuntimeError"
+    assert metrics["attempts"] == 3
+    assert message in metrics["error"]
+
+
+def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
+    with SessionLocal() as db:
+        first = {date(2026, 12, 7): 12.0, date(2026, 12, 14): 15.0}
+        result = S.write_weekly(db, "mpox", "TEST_METRICS", {"BRA": first, "ZZZ": first},
+                                job="test:weekly-metrics")
+        first_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
+                              .order_by(EtlRun.id.desc()))
+        first_metrics = json.loads(first_run.message)
+        assert result["rows"] == 2
+        assert first_metrics["parsed_rows"] == 2
+        assert first_metrics["inserted_rows"] == 2
+        assert first_metrics["updated_rows"] == 0
+        assert first_metrics["rejected_rows"] == 2
+        assert first_metrics["source_observed_at"] == "2026-12-14"
+
+        S.write_weekly(db, "mpox", "TEST_METRICS", {"BRA": first}, job="test:weekly-metrics")
+        second_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
+                               .order_by(EtlRun.id.desc()))
+        second_metrics = json.loads(second_run.message)
+    assert second_metrics["inserted_rows"] == 0
+    assert second_metrics["updated_rows"] == 2
+
+
+def test_ops_etl_runs_endpoint_returns_safe_structured_metrics(client):
+    limiter.hits.clear()
+    response = client.get("/api/ops/etl-runs?limit=5")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["count"] <= 5
+    for item in payload["runs"]:
+        assert "job" in item and "metrics" in item
+        assert "error" not in item["metrics"]
+        assert "DATABASE_URL" not in json.dumps(item)
+
+
+def test_ops_etl_runs_endpoint_validates_limit_and_status(client):
+    limiter.hits.clear()
+    assert client.get("/api/ops/etl-runs?limit=0").status_code == 422
+    limiter.hits.clear()
+    assert client.get("/api/ops/etl-runs?status=unknown").status_code == 422
+
+
+@pytest.mark.parametrize("limit", [1, 5, 30, 100])
+def test_ops_etl_runs_endpoint_accepts_documented_limits(client, limit):
+    limiter.hits.clear()
+    response = client.get(f"/api/ops/etl-runs?limit={limit}")
+    assert response.status_code == 200
+    assert len(response.json()["runs"]) <= limit
