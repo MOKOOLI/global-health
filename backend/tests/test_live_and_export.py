@@ -521,7 +521,7 @@ def test_etl_metrics_api_whitelist_preserves_supported_operational_fields(metric
 
 @pytest.mark.parametrize("field,value", [
     ("fetched_rows", -1), ("parsed_rows", -1), ("rejected_rows", -1),
-    ("inserted_rows", -1), ("updated_rows", -1), ("skipped_rows", -1),
+    ("inserted_rows", -1), ("updated_rows", -1), ("unchanged_rows", -1), ("skipped_rows", -1),
     ("duplicate_rows", -1), ("fetched_rows", True), ("parsed_rows", 1.5),
     ("attempts", 0), ("attempts", False), ("duration_ms", -1),
     ("duration_ms", float("nan")), ("duration_ms", float("inf")),
