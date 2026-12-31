@@ -44,7 +44,7 @@ The site and API readiness were previously observed passing through the schedule
 - Added explicit CLI commands: `db-upgrade`, `db-current`, `db-history` and `db-check`. These run before the legacy `init_db()` path and are not automatically invoked by API startup.
 - Backend container now includes migration files and Alembic configuration.
 - PostgreSQL backup creation now uses a private temporary file, gzip verification, atomic rename, SHA-256 sidecar and bounded retention.
-- Added offline backup verifier and a guarded restore script. Restore requires explicit opt-in, exact target database-name confirmation, checksum verification and `psql ON_ERROR_STOP`; it does not drop the target database.
+- Added offline backup verifier and a guarded restore script. Restore requires explicit opt-in, exact target database-name confirmation, checksum verification, an empty-database preflight and `psql ON_ERROR_STOP`; it does not drop the target database.
 - Added a database operations runbook describing backup, schema-drift review, disposable restore drills, and evidence required before declaring RPO/RTO.
 - Added migration integration tests, schema/table/column/unique-key/foreign-key contracts, CLI integration checks, backup/restore script syntax and safety tests.
 - CI now checks migration discovery and shell syntax.
