@@ -146,6 +146,17 @@ def source_health(db: Session = Depends(get_db)):
                 .join(Source, SurveillanceSeries.source_id == Source.id)
                 .where(Source.code == source_code)
             )
+        observation_age_days = (now.date() - latest_observation).days if latest_observation else None
+        if latest_observation is None:
+            data_freshness = "no_observations" if source_code else "not_applicable"
+        elif observation_age_days < 0:
+            data_freshness = "future_dated"
+        elif expected_hours is None:
+            data_freshness = "unclassified"
+        elif observation_age_days * 24 > expected_hours:
+            data_freshness = "stale"
+        else:
+            data_freshness = "fresh"
         if not ok:
             state = "failed" if last and last.status == "failed" else "never_succeeded"
         elif last and last.status == "failed" and last.id > ok.id:
@@ -159,6 +170,8 @@ def source_health(db: Session = Depends(get_db)):
         out.append(dict(
             job=job, feed_class=feed_class, freshness_state=state,
             latest_observation_date=latest_observation.isoformat() if latest_observation else None,
+            observation_age_days=observation_age_days,
+            data_freshness_state=data_freshness,
             expected_interval_hours=expected_hours, last_status=last.status if last else "unknown",
             last_attempt=last.started_at.isoformat() if last and last.started_at else None,
             last_ok=ok.finished_at.isoformat() if ok and ok.finished_at else None,
