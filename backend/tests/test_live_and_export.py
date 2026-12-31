@@ -579,3 +579,28 @@ def test_observation_upsert_distinguishes_unchanged_rows_from_value_updates():
     assert accepted == 1
     assert first == {"inserted_rows": 1, "updated_rows": 0, "unchanged_rows": 0, "duplicate_rows": 0}
     assert second == {"inserted_rows": 0, "updated_rows": 0, "unchanged_rows": 1, "duplicate_rows": 1}
+
+
+
+def test_annual_remote_loader_rejects_http_error_before_creating_source(monkeypatch):
+    import httpx
+    from etl.annual_csv import load_annual_csv
+
+    request = httpx.Request("GET", "https://provider.example.invalid/annual.csv")
+    response = httpx.Response(503, request=request)
+
+    def fake_get(*args, **kwargs):
+        return response
+
+    monkeypatch.setattr(httpx, "get", fake_get)
+    with SessionLocal() as db:
+        with pytest.raises(httpx.HTTPStatusError):
+            load_annual_csv(
+                db, "https://provider.example.invalid/annual.csv",
+                source_code="ANNUAL_HTTP_FAILURE_TEST", source_name="HTTP failure fixture",
+                license="fixture", citation="fixture", disease="mpox",
+                measure="incidence", unit="per_100k", indicator_code="annual-http-failure",
+                name_en="Annual HTTP failure fixture", country_col="iso3",
+                year_col="year", value_col="value",
+            )
+        assert db.scalar(select(Source).where(Source.code == "ANNUAL_HTTP_FAILURE_TEST")) is None
