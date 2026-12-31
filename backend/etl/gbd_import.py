@@ -170,7 +170,7 @@ def import_gbd_csv(db: Session, path: str) -> dict:
     groups, skipped, fetched, parsed = parse_gbd_csv(
         path, countries=countries, cause_to_disease=cause_to_disease
     )
-    loaded = inserted = updated = duplicates = 0
+    loaded = inserted = updated = duplicates = unchanged = 0
     with Run(db, "gbd_import") as run:
         for (disease_id, slug, measure, unit), rows in groups.items():
             ind = upsert_indicator(
@@ -185,14 +185,15 @@ def import_gbd_csv(db: Session, path: str) -> dict:
             inserted += write_metrics.get("inserted_rows", 0)
             updated += write_metrics.get("updated_rows", 0)
             duplicates += write_metrics.get("duplicate_rows", 0)
+            unchanged += write_metrics.get("unchanged_rows", 0)
             run.rows += count
         run.record(
             fetched_rows=fetched, parsed_rows=parsed,
             rejected_rows=sum(skipped.values()), inserted_rows=inserted,
-            updated_rows=updated, duplicate_rows=duplicates,
+            updated_rows=updated, duplicate_rows=duplicates, unchanged_rows=unchanged,
             skipped_rows=sum(skipped.values()),
         )
         db.commit()
     return {"indicators": len(groups), "rows": loaded, "inserted_rows": inserted,
-            "updated_rows": updated, "skipped": skipped,
+            "updated_rows": updated, "unchanged_rows": unchanged, "skipped": skipped,
             "fetched_rows": fetched, "parsed_rows": parsed}
