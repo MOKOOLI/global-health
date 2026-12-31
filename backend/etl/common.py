@@ -149,6 +149,7 @@ class Run:
             "updated_rows": 0,
             "skipped_rows": 0,
             "duplicate_rows": 0,
+            "unchanged_rows": 0,
             "attempts": 1,
             "source_observed_at": None,
         }
