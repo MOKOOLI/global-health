@@ -71,7 +71,7 @@ def validate_feeds(feeds: object) -> list[dict]:
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{where}.name must be a non-empty string")
         name = name.strip()
-        feed["name"] = name
+        feed = dict(feed)  # validation must not mutate the caller's parsed manifest
         if name in names:
             raise ValueError(f"duplicate feed name: {name!r}")
         names.add(name)
@@ -101,19 +101,22 @@ def validate_feeds(feeds: object) -> list[dict]:
 
 
 def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEEDS, retries: int = 2) -> dict:
-    if not isinstance(retries, int) or retries < 0 or retries > 10:
+    if isinstance(retries, bool) or not isinstance(retries, int) or retries < 0 or retries > 10:
         raise ValueError("retries must be an integer between 0 and 10")
     feeds = validate_feeds(json.loads(feeds_path.read_text()))
     if only is not None and (not isinstance(only, list) or not all(isinstance(item, str) for item in only)):
         raise ValueError("only must be a list of feed-name strings")
     available = {feed["name"].strip() for feed in feeds}
-    unknown = sorted(set(only or []) - available)
+    normalized_only = [item.strip() for item in only] if only is not None else []
+    if any(not item for item in normalized_only):
+        raise ValueError("only feed names must not be blank")
+    unknown = sorted(set(normalized_only) - available)
     if unknown:
         raise ValueError(f"unknown feed name(s): {', '.join(unknown)}")
     report = {}
     for feed in feeds:
         name = feed["name"]
-        if only and name not in only:
+        if normalized_only and name not in normalized_only:
             continue
         if not feed.get("enabled", True):
             report[name] = {"status": "disabled", "hint": feed.get("hint", "")}
