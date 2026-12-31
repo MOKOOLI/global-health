@@ -75,33 +75,34 @@ def _age(name: str) -> str:
     return re.sub(r"\s+", "", name)[:24]
 
 
-def import_gbd_csv(db: Session, path: str) -> dict:
-    src = get_or_create_source(db, "GBD")
-    diseases = list(db.scalars(select(Disease)))
-    cause_to_disease = {}
-    for d in diseases:
-        for cause in (d.gbd_causes or "").split("|"):
-            if cause:
-                cause_to_disease[_norm(cause)] = d
-    countries = _build_country_lookup(db)
-
+def parse_gbd_csv(path: str, *, countries: dict[str, str], cause_to_disease: dict[str, Disease]):
+    """Parse GBD rows defensively; malformed values never enter the persistence layer."""
     groups: dict[tuple, list[dict]] = defaultdict(list)
     skipped = defaultdict(int)
-    with open(Path(path), newline="", encoding="utf-8-sig") as f:
-        for r in csv.DictReader(f):
-            disease = cause_to_disease.get(_norm(r["cause_name"]))
+    seen: set[tuple] = set()
+    fetched = parsed = 0
+    with open(Path(path), newline="", encoding="utf-8-sig") as handle:
+        reader = csv.DictReader(handle)
+        required = {"cause_name", "location_name", "measure_name", "metric_name", "age_name",
+                    "sex_name", "year", "val", "lower", "upper"}
+        missing = sorted(required - set(reader.fieldnames or []))
+        if missing:
+            raise ValueError(f"GBD CSV missing required columns: {', '.join(missing)}")
+        for row_number, row in enumerate(reader, start=2):
+            fetched += 1
+            disease = cause_to_disease.get(_norm(row.get("cause_name") or ""))
             if disease is None:
                 skipped["unknown_cause"] += 1
                 continue
-            iso3 = countries.get(_norm(r["location_name"]))
+            iso3 = countries.get(_norm(row.get("location_name") or ""))
             if iso3 is None:
-                skipped["unknown_location"] += 1  # sub-national units, regions, etc.
+                skipped["unknown_location"] += 1
                 continue
-            measure = MEASURES.get(r["measure_name"].strip().lower())
+            measure = MEASURES.get((row.get("measure_name") or "").strip().lower())
             if measure is None:
                 skipped["unknown_measure"] += 1
                 continue
-            metric = r["metric_name"].strip().lower()
+            metric = (row.get("metric_name") or "").strip().lower()
             if metric == "rate":
                 unit = "per_100k"
                 if measure == "deaths":
@@ -113,35 +114,85 @@ def import_gbd_csv(db: Session, path: str) -> dict:
             else:
                 skipped["unknown_metric"] += 1
                 continue
-            age = _age(r["age_name"])
-            groups[(disease.id, disease.slug, measure, unit)].append(
-                dict(
-                    country_iso3=iso3,
-                    year=int(r["year"]),
-                    sex=SEX.get(r["sex_name"].strip().lower(), "ALL"),
-                    age_group=age,
-                    value=float(r["val"]),
-                    low=float(r["lower"]) if r.get("lower") not in (None, "") else None,
-                    high=float(r["upper"]) if r.get("upper") not in (None, "") else None,
-                    data_quality="modeled",
-                )
-            )
+            sex_label = (row.get("sex_name") or "").strip().lower()
+            sex = SEX.get(sex_label)
+            if sex is None:
+                skipped["unknown_sex"] += 1
+                continue
+            try:
+                year_float = float(row.get("year", ""))
+                value = float(row.get("val", ""))
+                low = float(row["lower"]) if row.get("lower") not in (None, "") else None
+                high = float(row["upper"]) if row.get("upper") not in (None, "") else None
+            except (TypeError, ValueError, OverflowError):
+                skipped["invalid_numeric"] += 1
+                continue
+            import math
+            if not math.isfinite(year_float) or not year_float.is_integer() or not 1800 <= year_float <= 2100:
+                skipped["invalid_year"] += 1
+                continue
+            if not math.isfinite(value) or value < 0:
+                skipped["invalid_value"] += 1
+                continue
+            if ((low is not None and (not math.isfinite(low) or low < 0))
+                    or (high is not None and (not math.isfinite(high) or high < 0))
+                    or (low is not None and high is not None and low > high)
+                    or (low is not None and low > value)
+                    or (high is not None and high < value)):
+                skipped["invalid_interval"] += 1
+                continue
+            age = _age(row.get("age_name") or "")
+            if not age or len(age) > 24:
+                skipped["invalid_age"] += 1
+                continue
+            key = (disease.id, measure, unit, iso3, int(year_float), sex, age)
+            if key in seen:
+                skipped["duplicate_observation"] += 1
+                continue
+            seen.add(key)
+            groups[(disease.id, disease.slug, measure, unit)].append(dict(
+                country_iso3=iso3, year=int(year_float), sex=sex, age_group=age,
+                value=value, low=low, high=high, data_quality="modeled",
+            ))
+            parsed += 1
+    return groups, dict(skipped), fetched, parsed
 
-    loaded = 0
+
+def import_gbd_csv(db: Session, path: str) -> dict:
+    src = get_or_create_source(db, "GBD")
+    diseases = list(db.scalars(select(Disease)))
+    cause_to_disease = {}
+    for disease in diseases:
+        for cause in (disease.gbd_causes or "").split("|"):
+            if cause:
+                cause_to_disease[_norm(cause)] = disease
+    countries = _build_country_lookup(db)
+    groups, skipped, fetched, parsed = parse_gbd_csv(
+        path, countries=countries, cause_to_disease=cause_to_disease
+    )
+    loaded = inserted = updated = duplicates = 0
     with Run(db, "gbd_import") as run:
         for (disease_id, slug, measure, unit), rows in groups.items():
             ind = upsert_indicator(
-                db,
-                f"gbd-{slug}-{measure}-{unit}",
-                disease_id=disease_id,
-                source_id=src.id,
-                measure=measure,
-                unit=unit,
+                db, f"gbd-{slug}-{measure}-{unit}", disease_id=disease_id, source_id=src.id,
+                measure=measure, unit=unit,
                 name_en=f"{slug.replace('-', ' ').title()} - {measure} ({unit.replace('_', ' ')}), GBD",
                 higher_is_worse=True,
             )
-            n = upsert_observations(db, ind.id, rows)
-            loaded += n
-            run.rows += n
+            write_metrics = {}
+            count = upsert_observations(db, ind.id, rows, metrics=write_metrics)
+            loaded += count
+            inserted += write_metrics.get("inserted_rows", 0)
+            updated += write_metrics.get("updated_rows", 0)
+            duplicates += write_metrics.get("duplicate_rows", 0)
+            run.rows += count
+        run.record(
+            fetched_rows=fetched, parsed_rows=parsed,
+            rejected_rows=sum(skipped.values()), inserted_rows=inserted,
+            updated_rows=updated, duplicate_rows=duplicates,
+            skipped_rows=sum(skipped.values()),
+        )
         db.commit()
-    return {"indicators": len(groups), "rows": loaded, "skipped": dict(skipped)}
+    return {"indicators": len(groups), "rows": loaded, "inserted_rows": inserted,
+            "updated_rows": updated, "skipped": skipped,
+            "fetched_rows": fetched, "parsed_rows": parsed}
