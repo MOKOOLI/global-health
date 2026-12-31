@@ -46,6 +46,10 @@ def revoke_key(db: Session, prefix: str) -> int:
     for r in rows:
         r.revoked = True
     db.commit()
+    # A previously validated key may be cached for up to CACHE_TTL. Invalidate
+    # each affected hash immediately so revocation takes effect on this worker.
+    for r in rows:
+        _CACHE.pop(r.key_hash, None)
     return len(rows)
 
 
