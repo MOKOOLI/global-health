@@ -69,11 +69,15 @@ def upsert_observations(db: Session, indicator_id: int, rows: Iterable[dict],
     }
     now = datetime.utcnow()
     new_rows: dict[tuple, dict] = {}
+    seen_keys: set[tuple] = set()
     updated = inserted = duplicates = accepted = 0
     for r in rows:
         key = (r["country_iso3"], r["year"], r.get("sex", "ALL"), r.get("age_group", "ALL"))
-        if key in new_rows:
+        repeated = key in seen_keys
+        if repeated:
             duplicates += 1
+        seen_keys.add(key)
+        if key in new_rows:
             new_rows[key].update(value=r["value"], low=r.get("low"), high=r.get("high"),
                                  data_quality=r.get("data_quality", "estimated"), retrieved_at=now)
             continue
