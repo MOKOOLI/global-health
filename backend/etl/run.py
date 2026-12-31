@@ -66,6 +66,10 @@ def main() -> None:
     lv.add_argument("--only", action="append", default=[], help="feed name (repeatable)")
     vf = sub.add_parser("validate-feeds", help="validate live feed configuration without connecting to the database")
     vf.add_argument("--path", help="optional feed manifest JSON path (default: etl/live_feeds.json)")
+    sub.add_parser("db-upgrade", help="apply reviewed Alembic migrations to head")
+    sub.add_parser("db-current", help="show the current Alembic database revision")
+    sub.add_parser("db-history", help="show available Alembic revisions")
+    sub.add_parser("db-check", help="compare database schema with SQLAlchemy metadata")
     ak = sub.add_parser("apikey")
     ak.add_argument("action", choices=["create", "revoke"])
     ak.add_argument("--owner"); ak.add_argument("--tier", default="free"); ak.add_argument("--prefix")
@@ -85,6 +89,25 @@ def main() -> None:
             "disabled": [f["name"] for f in validated if not f.get("enabled", True)],
             "status": "valid",
         }, indent=2, ensure_ascii=False))
+        return
+
+    if args.cmd in ("db-upgrade", "db-current", "db-history", "db-check"):
+        from alembic import command
+        from alembic.config import Config
+        from app.config import settings
+        from pathlib import Path
+
+        config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        # ConfigParser treats percent signs as interpolation tokens.
+        config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+        if args.cmd == "db-upgrade":
+            command.upgrade(config, "head")
+        elif args.cmd == "db-current":
+            command.current(config, verbose=True)
+        elif args.cmd == "db-history":
+            command.history(config, verbose=True)
+        else:
+            command.check(config)
         return
 
     init_db()
