@@ -6,8 +6,9 @@ no secrets, database URLs, user identifiers, or write controls.
 from __future__ import annotations
 
 from datetime import datetime
+import json
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
@@ -79,6 +80,51 @@ def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
             "started_at": latest_run.started_at.isoformat() if latest_run.started_at else None,
             "finished_at": latest_run.finished_at.isoformat() if latest_run.finished_at else None,
             "rows_written": latest_run.rows_written,
+            "metrics": _etl_metrics(latest_run),
         } if latest_run else None),
         "safety_note": "Signals are exploratory statistical flags. Human review and source verification are required.",
+    }
+
+
+
+def _etl_metrics(record: EtlRun) -> dict:
+    """Decode versioned ETL telemetry while tolerating legacy free-text messages."""
+    if not record.message:
+        return {}
+    try:
+        payload = json.loads(record.message)
+    except (TypeError, ValueError):
+        return {"legacy_message_present": True}
+    if not isinstance(payload, dict) or payload.get("schema_version") != 1:
+        return {"legacy_message_present": True}
+    keys = (
+        "fetched_rows", "parsed_rows", "rejected_rows", "inserted_rows",
+        "updated_rows", "skipped_rows", "attempts", "source_observed_at",
+        "retrieved_at", "duration_ms", "failure_category", "error_type",
+    )
+    return {key: payload.get(key) for key in keys if key in payload}
+
+
+@router.get("/etl-runs")
+def etl_runs(limit: int = Query(30, ge=1, le=100), job: str | None = None,
+             status: str | None = Query(None, pattern="^(ok|failed|running)$"),
+             db: Session = Depends(get_db)):
+    """Recent ingestion executions with safe, structured metrics; no raw exception messages."""
+    stmt = select(EtlRun).order_by(EtlRun.id.desc()).limit(limit)
+    if job:
+        stmt = stmt.where(EtlRun.job == job[:60])
+    if status:
+        stmt = stmt.where(EtlRun.status == status)
+    rows = list(db.scalars(stmt))
+    return {
+        "runs": [{
+            "id": row.id,
+            "job": row.job,
+            "status": row.status,
+            "started_at": row.started_at.isoformat() if row.started_at else None,
+            "finished_at": row.finished_at.isoformat() if row.finished_at else None,
+            "rows_written": row.rows_written,
+            "metrics": _etl_metrics(row),
+        } for row in rows],
+        "count": len(rows),
     }
