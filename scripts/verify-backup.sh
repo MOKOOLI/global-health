@@ -10,7 +10,7 @@ else
   echo "checksum sidecar missing" >&2
   exit 3
 fi
-header="$(gzip -cd -- "$file" | head -n 8)"
+header="$(gzip -cd -- "$file" | sed -n '1,8p')"
 grep -q "PostgreSQL database dump" <<<"$header" || {
   echo "not recognized as a PostgreSQL plain-text dump" >&2
   exit 4
