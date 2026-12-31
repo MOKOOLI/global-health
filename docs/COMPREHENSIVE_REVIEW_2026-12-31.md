@@ -102,7 +102,7 @@ The site and API readiness were previously observed passing through the schedule
 
 ## Validation still required
 
-The branch was changed through the GitHub API; no local checkout or test runner was available in this operation. Therefore no test, typecheck, frontend build, deployment, migration, live ETL, or restore drill is claimed as passing. CI must run on this branch before merge.
+GitHub Actions run [53007556023](https://github.com/MOKOOLI/global-health/actions/runs/53007556023) completed successfully on code commit `a4d18cd45ebf1ad46e0fa698fac6d3e3024c28dd`: Backend dependency installation, `python -m etl.run validate-feeds`, full `pytest` suite, frontend `npm ci`, TypeScript check, and production build all passed. The later branch-head commit only updated this review document and PR metadata; its own CI run is queued. No deployment, migration, live ETL, or restore drill was executed.
 
 ## Acceptance gates
 
