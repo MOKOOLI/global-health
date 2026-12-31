@@ -169,3 +169,80 @@ def test_feed_manifest_rejects_wrong_field_types(kind, field, value):
     feed[field] = value
     with pytest.raises(ValueError):
         validate_feeds([feed])
+
+def test_annual_csv_parser_skips_invalid_values_and_confidence_intervals():
+    from etl.annual_csv import parse_annual_rows
+
+    payload = (
+        "iso3,year,value,low,high\n"
+        "USA,2020,10,8,12\n"
+        "USA,2021,-1,0,2\n"
+        "USA,2022,4,5,6\n"
+        "USA,2023,4,1,3\n"
+        "USA,2024,nan,0,2\n"
+        "USA,2025,inf,0,2\n"
+        "USA,2026,2,3,1\n"
+        "USA,2026.5,2,1,3\n"
+        "USA,2200,2,1,3\n"
+    )
+    rows, unmatched = parse_annual_rows(
+        payload, country_col="iso3", year_col="year", value_col="value",
+        low_col="low", high_col="high", country_kind="iso3",
+    )
+    assert unmatched == []
+    assert len(rows) == 1
+    assert rows[0]["value"] == 10
+    assert rows[0]["low"] == 8 and rows[0]["high"] == 12
+
+
+def test_annual_csv_parser_rejects_duplicate_observation_strata():
+    from etl.annual_csv import parse_annual_rows
+
+    payload = "iso3,year,value\nUSA,2020,1\nUSA,2020,2\n"
+    with pytest.raises(ValueError, match="duplicate annual observation"):
+        parse_annual_rows(payload, country_col="iso3", year_col="year", value_col="value")
+
+
+@pytest.mark.parametrize("country_kind,quality", [
+    ("continent", "reported"), ("iso3", "guessed"), ("", "estimated"),
+    ("iso2", "modelled"), ("name", "synthetic"), (None, "reported"),
+])
+def test_annual_csv_parser_rejects_unknown_key_and_quality_modes(country_kind, quality):
+    from etl.annual_csv import parse_annual_rows
+
+    with pytest.raises(ValueError):
+        parse_annual_rows(
+            "iso3,year,value\nUSA,2020,1\n", country_col="iso3", year_col="year",
+            value_col="value", country_kind=country_kind, data_quality=quality,
+        )
+
+
+@pytest.mark.parametrize("iso3,weeks,metric,unit", [
+    ("us", {}, "new_cases", "count"),
+    ("USA", [], "new_cases", "count"),
+    ("USA", {"2024-01-01": 1}, "new_cases", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 2): 1}, "new_cases", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): -1}, "new_cases", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): float("nan")}, "new_cases", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): float("inf")}, "new_cases", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): True}, "new_cases", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): 101}, "ili_pct", "percent"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): 2}, "ili_pct", "count"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): 2}, "new_cases", "percent"),
+    ("USA", {__import__("datetime").date(2024, 1, 1): 2}, "unknown_metric", "count"),
+])
+def test_weekly_surveillance_writer_rejects_invalid_observations(iso3, weeks, metric, unit):
+    from etl.surveillance import write_weekly
+
+    with SessionLocal() as db:
+        with pytest.raises(ValueError):
+            write_weekly(db, "covid-19", "TEST", {iso3: weeks}, metric=metric, unit=unit)
+
+
+def test_weekly_surveillance_writer_accepts_nonnegative_monday_counts():
+    from datetime import date
+    from etl.surveillance import write_weekly
+
+    with SessionLocal() as db:
+        result = write_weekly(db, "covid-19", "TEST_WEEKLY", {"USA": {date(2024, 1, 1): 0, date(2024, 1, 8): 5}})
+    assert result["series"] == 1 and result["rows"] == 2
