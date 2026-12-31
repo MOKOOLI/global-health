@@ -33,7 +33,7 @@ The site and API readiness were previously observed passing through the schedule
 - Added regression coverage for Atom XML escaping, liveness/readiness separation, security headers, operations-summary privacy and feed freshness aggregates.
 - CI now runs Python bytecode compilation before pytest.
 - Annual CSV ingestion now rejects unsupported country-key/data-quality modes, ignores non-finite or out-of-range years and negative values, checks confidence-interval ordering and containment, and fails on duplicate country/year/sex/age strata before database upsert.
-- Weekly surveillance writes now validate ISO3 shape, Monday week starts, metric/unit compatibility, finite non-negative values, and 0–100 bounds for ILI percentages before any persistence.
+- Weekly surveillance writes now validate ISO3 shape, Monday (ISO) or Sunday (CDC MMWR) week starts, metric/unit compatibility, finite non-negative values, and 0–100 bounds for ILI percentages before any persistence.
 - Added regression cases for invalid annual values and intervals, duplicate annual strata, weekly-series type/range errors, and a valid zero-inclusive weekly series.
 
 ## Findings and required work
