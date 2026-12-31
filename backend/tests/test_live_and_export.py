@@ -7,6 +7,7 @@ os.environ.setdefault("DATABASE_URL", f"sqlite:///{tempfile.mkdtemp()}/live.db")
 
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
+from sqlalchemy import select  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app import apikeys  # noqa: E402
@@ -197,8 +198,8 @@ def test_run_persists_versioned_success_metrics_and_duration():
     ("database integrity constraint failed", "database"),
     ("unexpected CSV column schema", "schema_or_parse"),
     ("unexpected parser format", "schema_or_parse"),
-    ("unexpected transformation error", "schema_or_parse"),
-    ("unexpected runtime exception", "schema_or_parse"),
+    ("transformation failed unexpectedly", "processing"),
+    ("runtime exception", "processing"),
 ])
 def test_run_classifies_failed_execution(message, category):
     with SessionLocal() as db:
