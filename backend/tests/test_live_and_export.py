@@ -313,3 +313,33 @@ def test_observation_upsert_reports_update_on_existing_key():
     assert accepted == 1
     assert metrics == {"inserted_rows": 0, "updated_rows": 1, "duplicate_rows": 0}
     assert value == 8.0
+
+
+
+def test_who_loader_records_fetched_parsed_rejected_and_upsert_counts(monkeypatch):
+    from etl import who_gho
+
+    monkeypatch.setattr(who_gho, "WHO_INDICATORS", [{
+        "slug": "who-telemetry-fixture", "code": "FIXTURE", "expect": ["fixture"],
+        "disease": "mpox", "quality": "reported", "measure": "incidence",
+        "unit": "per_100k", "name_en": "Fixture incidence",
+    }])
+    monkeypatch.setattr(who_gho, "official_name", lambda code: "Fixture incidence")
+    monkeypatch.setattr(who_gho, "fetch_rows", lambda code: [{"raw": 1}, {"raw": 2}, {"raw": 3}])
+    monkeypatch.setattr(who_gho, "parse_rows", lambda raw, quality, dim2=None: [
+        {"country_iso3": "BRA", "year": 2024, "sex": "ALL", "age_group": "ALL",
+         "value": 3.0, "data_quality": quality},
+        {"country_iso3": "ZZZ", "year": 2024, "sex": "ALL", "age_group": "ALL",
+         "value": 4.0, "data_quality": quality},
+    ])
+    with SessionLocal() as db:
+        result = who_gho.load_who(db)
+        record = db.scalar(select(EtlRun).where(EtlRun.job == "who_gho").order_by(EtlRun.id.desc()))
+        metrics = json.loads(record.message)
+    assert result["loaded"][0]["rows"] == 1
+    assert metrics["fetched_rows"] == 3
+    assert metrics["parsed_rows"] == 1
+    assert metrics["rejected_rows"] == 2
+    assert metrics["inserted_rows"] == 1
+    assert metrics["updated_rows"] == 0
+    assert metrics["source_observed_at"] == "2024"
