@@ -83,7 +83,7 @@ def load_who(db: Session, only: str | None = None) -> dict:
     countries = {c for c in db.scalars(select(Country.iso3))}
     diseases = {d.slug: d for d in db.scalars(select(Disease))}
     report: dict = {"loaded": [], "skipped": []}
-    fetched_rows = parsed_rows = rejected_rows = inserted_rows = updated_rows = duplicate_rows = 0
+    fetched_rows = parsed_rows = rejected_rows = inserted_rows = updated_rows = duplicate_rows = unchanged_rows = 0
     latest_observation_year = None
 
     with Run(db, "who_gho") as run:
@@ -132,6 +132,7 @@ def load_who(db: Session, only: str | None = None) -> dict:
             inserted_rows += write_metrics.get("inserted_rows", 0)
             updated_rows += write_metrics.get("updated_rows", 0)
             duplicate_rows += write_metrics.get("duplicate_rows", 0)
+            unchanged_rows += write_metrics.get("unchanged_rows", 0)
             run.rows += n
             report["loaded"].append(dict(slug=cfg["slug"], code=code, rows=n))
             db.commit()
@@ -140,6 +141,7 @@ def load_who(db: Session, only: str | None = None) -> dict:
             inserted_rows=inserted_rows,
             updated_rows=updated_rows,
             duplicate_rows=duplicate_rows,
+            unchanged_rows=unchanged_rows,
             rejected_rows=rejected_rows,
         )
         run.record(
@@ -149,6 +151,7 @@ def load_who(db: Session, only: str | None = None) -> dict:
             inserted_rows=inserted_rows,
             updated_rows=updated_rows,
             duplicate_rows=duplicate_rows,
+            unchanged_rows=unchanged_rows,
             skipped_rows=len(report["skipped"]),
             source_observed_at=str(latest_observation_year) if latest_observation_year else None,
         )
