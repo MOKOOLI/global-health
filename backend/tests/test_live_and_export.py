@@ -238,6 +238,11 @@ def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
         second_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
                                .order_by(EtlRun.id.desc()))
         second_metrics = json.loads(second_run.message)
+        changed = {date(2001, 12, 3): 22.0, date(2001, 12, 10): 15.0}
+        S.write_weekly(db, "mpox", "TEST_METRICS", {"BRA": changed}, job="test:weekly-metrics")
+        third_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
+                              .order_by(EtlRun.id.desc()))
+        third_metrics = json.loads(third_run.message)
         source = db.scalar(select(Source).where(Source.code == "TEST_METRICS"))
         series = list(db.scalars(select(SurveillanceSeries).where(SurveillanceSeries.source_id == source.id)))
         for item in series:
@@ -249,6 +254,9 @@ def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
     assert second_metrics["inserted_rows"] == 0
     assert second_metrics["updated_rows"] == 0
     assert second_metrics["unchanged_rows"] == 2
+    assert third_metrics["inserted_rows"] == 0
+    assert third_metrics["updated_rows"] == 1
+    assert third_metrics["unchanged_rows"] == 1
 
 
 def test_ops_etl_runs_endpoint_returns_safe_structured_metrics(client):
