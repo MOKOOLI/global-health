@@ -126,6 +126,19 @@ def _feed_freshness_policy(job: str) -> tuple[str, int | None]:
     return "unclassified", None
 
 
+def _observation_freshness(latest_observation, now: datetime, expected_hours: int | None,
+                            source_code: str | None) -> tuple[int | None, str]:
+    """Classify the age of the data itself, independently from the last ETL attempt."""
+    if latest_observation is None:
+        return None, "no_observations" if source_code else "not_applicable"
+    age_days = (now.date() - latest_observation).days
+    if age_days < 0:
+        return age_days, "future_dated"
+    if expected_hours is None:
+        return age_days, "unclassified"
+    return age_days, "stale" if age_days * 24 > expected_hours else "fresh"
+
+
 @router.get("/health/sources")
 def source_health(db: Session = Depends(get_db)):
     """Expose per-job ingestion freshness without implying that old observations are current."""
@@ -147,17 +160,9 @@ def source_health(db: Session = Depends(get_db)):
                 .join(Source, SurveillanceSeries.source_id == Source.id)
                 .where(Source.code == source_code)
             )
-        observation_age_days = (now.date() - latest_observation).days if latest_observation else None
-        if latest_observation is None:
-            data_freshness = "no_observations" if source_code else "not_applicable"
-        elif observation_age_days < 0:
-            data_freshness = "future_dated"
-        elif expected_hours is None:
-            data_freshness = "unclassified"
-        elif observation_age_days * 24 > expected_hours:
-            data_freshness = "stale"
-        else:
-            data_freshness = "fresh"
+        observation_age_days, data_freshness = _observation_freshness(
+            latest_observation, now, expected_hours, source_code
+        )
         if not ok:
             state = "failed" if last and last.status == "failed" else "never_succeeded"
         elif last and last.status == "failed" and last.id > ok.id:
