@@ -71,6 +71,7 @@ def validate_feeds(feeds: object) -> list[dict]:
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{where}.name must be a non-empty string")
         name = name.strip()
+        feed["name"] = name
         if name in names:
             raise ValueError(f"duplicate feed name: {name!r}")
         names.add(name)
