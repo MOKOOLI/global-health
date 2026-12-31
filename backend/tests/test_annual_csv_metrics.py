@@ -2,19 +2,19 @@ from etl.annual_csv import parse_annual_rows
 
 
 def test_annual_csv_metrics_distinguish_fetched_parsed_rejected_and_filtered_rows():
-    payload = """iso3,year,value,low,high,sex,scope
-USA,2020,10,8,12,both,global
-USA,not-a-year,10,8,12,both,global
-USA,2021,-1,0,2,both,global
-ZZZ,2022,4,3,5,both,global
-USA,2023,5,4,6,unknown,global
-USA,2024,5,4,6,both,national
+    payload = """iso2,year,value,low,high,sex,scope
+US,2020,10,8,12,both,global
+US,not-a-year,10,8,12,both,global
+US,2021,-1,0,2,both,global
+XX,2022,4,3,5,both,global
+US,2023,5,4,6,unknown,global
+US,2024,5,4,6,both,national
 """
     metrics = {}
     rows, unmatched = parse_annual_rows(
         payload, country_col="iso3", year_col="year", value_col="value",
         low_col="low", high_col="high", sex_col="sex",
-        filters={"scope": "global"}, country_kind="iso3", metrics=metrics,
+        filters={"scope": "global"}, country_kind="iso2", lookup={"US": "USA"}, metrics=metrics,
     )
     assert len(rows) == 1
     assert unmatched == ["ZZZ"]
