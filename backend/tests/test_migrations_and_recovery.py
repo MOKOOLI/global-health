@@ -85,7 +85,7 @@ def test_backup_script_has_atomic_private_integrity_and_retention_controls(token
 
 @pytest.mark.parametrize("token", [
     "ALLOW_DATABASE_RESTORE", "RESTORE_CONFIRM_DATABASE", "verify-backup.sh",
-    "ON_ERROR_STOP", "No database is dropped", "urlparse", "actual != expected",
+    "ON_ERROR_STOP", "No database is dropped", "urlparse", "actual != expected", "target_url", "postgresql+psycopg",
 ])
 def test_restore_script_requires_explicit_target_and_integrity_checks(token):
     script = (ROOT / "scripts" / "restore.sh").read_text()
