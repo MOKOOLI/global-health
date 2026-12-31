@@ -11,7 +11,8 @@ file="${1:?usage: DATABASE_URL=... RESTORE_CONFIRM_DATABASE=db ALLOW_DATABASE_RE
 }
 [[ -f "$file" && -s "$file" ]] || { echo "backup missing or empty" >&2; exit 2; }
 "$(dirname "$0")/verify-backup.sh" "$file"
-python - "$DATABASE_URL" "$RESTORE_CONFIRM_DATABASE" <<'PY'
+target_url="${DATABASE_URL/postgresql+psycopg:/postgresql:}"
+python - "$target_url" "$RESTORE_CONFIRM_DATABASE" <<'PY'
 import sys
 from urllib.parse import urlparse, unquote
 url, expected = sys.argv[1:]
@@ -22,5 +23,5 @@ print(f"Restore target confirmed by exact database name: {actual}")
 PY
 echo "WARNING: restore can overwrite conflicting objects in the target database."
 echo "The target must be a disposable, empty database. No database is dropped by this script."
-gzip -cd -- "$file" | psql "$DATABASE_URL" --set ON_ERROR_STOP=1
+gzip -cd -- "$file" | psql "$target_url" --set ON_ERROR_STOP=1
 echo "restore command completed; run application smoke tests and compare row counts."
