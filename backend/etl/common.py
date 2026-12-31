@@ -163,7 +163,7 @@ class Run:
             "fetched_rows", "parsed_rows", "rejected_rows", "inserted_rows",
             "updated_rows", "skipped_rows", "duplicate_rows",
         }
-        text_fields = {"source_observed_at", "retrieved_at", "error_type"}
+        text_fields = {"source_observed_at", "error_type"}
         allowed = set(self.metrics) - {"schema_version", "failure_category"}
         for key, value in values.items():
             if key not in allowed:
@@ -191,7 +191,6 @@ class Run:
 
     def __exit__(self, exc_type, exc, tb):
         import json
-        from datetime import timezone
         from time import monotonic
 
         if exc:
@@ -200,7 +199,6 @@ class Run:
         self.rec.rows_written = self.rows
         self.rec.status = "failed" if exc_type else "ok"
         self.metrics["duration_ms"] = round((monotonic() - self._started) * 1000, 2)
-        self.metrics["retrieved_at"] = self.rec.started_at.replace(tzinfo=timezone.utc).isoformat()
         if exc:
             message = str(exc)
             lower = message.lower()
