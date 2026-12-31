@@ -111,6 +111,7 @@ def _surveillance_source_code(job: str) -> str | None:
         "surv_who_covid": "WHO_COVID",
         "surv_delphi_fluview": "CDC_FLUVIEW",
         "surv_cdc_nndss": "CDC_NNDSS",
+        "surv_csv": "CSV_WEEKLY",
     }.get(job)
 
 
