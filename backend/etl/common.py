@@ -168,7 +168,7 @@ class Run:
 
         count_fields = {
             "fetched_rows", "parsed_rows", "rejected_rows", "inserted_rows",
-            "updated_rows", "skipped_rows", "duplicate_rows",
+            "updated_rows", "skipped_rows", "duplicate_rows", "unchanged_rows",
         }
         text_fields = {"source_observed_at", "error_type"}
         allowed = set(self.metrics) - {"schema_version", "failure_category"}
