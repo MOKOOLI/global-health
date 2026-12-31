@@ -134,21 +134,53 @@ def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEED
             report[name] = {"status": "disabled", "hint": feed.get("hint", "")}
             continue
         last_err = None
+        feed_started = time.monotonic()
+        attempts = 0
         for attempt in range(retries + 1):
+            attempts += 1
             try:
-                report[name] = {"status": "ok", "result": _dispatch(db, feed)}
+                result = _dispatch(db, feed)
+                elapsed_ms = round((time.monotonic() - feed_started) * 1000, 2)
+                # A successful run that wrote zero rows is not proof that the provider was empty:
+                # it may simply contain no new observations. Keep that distinction explicit.
+                row_count = None
+                if isinstance(result, dict):
+                    for key in ("rows", "added", "inserted", "rows_written"):
+                        if isinstance(result.get(key), int) and not isinstance(result.get(key), bool):
+                            row_count = result[key]
+                            break
+                report[name] = {
+                    "status": "ok",
+                    "result": result,
+                    "attempts": attempts,
+                    "duration_ms": elapsed_ms,
+                    "yield_state": "rows_written" if row_count and row_count > 0 else (
+                        "no_new_rows_written" if row_count == 0 else "not_reported"
+                    ),
+                    "yield_note": (
+                        "Zero new writes do not distinguish an unchanged source from no matching observations."
+                        if row_count == 0 else None
+                    ),
+                }
                 break
             except Exception as e:  # noqa: BLE001 - isolate every feed
                 db.rollback()
                 last_err = f"{type(e).__name__}: {e}"
-                time.sleep(2 * (attempt + 1) if attempt < retries else 0)
+                if attempt < retries:
+                    time.sleep(2 * (attempt + 1))
         else:
             failure_jobs = {"who-don": "who_don", "cdc-han": "cdc_han"}
             try:
                 # Match the loader's success key so a newer failure cannot be hidden by an older success.
-                with Run(db, failure_jobs.get(feed.get("kind"), f"live:{name}")):
+                with Run(db, failure_jobs.get(feed.get("kind"), f"live:{name}")) as failed_run:
+                    failed_run.record(attempts=attempts)
                     raise RuntimeError(last_err)
             except RuntimeError:
                 pass
-            report[name] = {"status": "failed", "error": last_err}
+            report[name] = {
+                "status": "failed",
+                "error": last_err,
+                "attempts": attempts,
+                "duration_ms": round((time.monotonic() - feed_started) * 1000, 2),
+            }
     return report
