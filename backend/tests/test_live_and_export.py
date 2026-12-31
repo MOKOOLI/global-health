@@ -247,7 +247,8 @@ def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
         db.delete(source)
         db.commit()
     assert second_metrics["inserted_rows"] == 0
-    assert second_metrics["updated_rows"] == 2
+    assert second_metrics["updated_rows"] == 0
+    assert second_metrics["unchanged_rows"] == 2
 
 
 def test_ops_etl_runs_endpoint_returns_safe_structured_metrics(client):
