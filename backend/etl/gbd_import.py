@@ -159,7 +159,6 @@ def parse_gbd_csv(path: str, *, countries: dict[str, str], cause_to_disease: dic
 
 
 def import_gbd_csv(db: Session, path: str) -> dict:
-    src = get_or_create_source(db, "GBD")
     diseases = list(db.scalars(select(Disease)))
     cause_to_disease = {}
     for disease in diseases:
@@ -170,6 +169,8 @@ def import_gbd_csv(db: Session, path: str) -> dict:
     groups, skipped, fetched, parsed = parse_gbd_csv(
         path, countries=countries, cause_to_disease=cause_to_disease
     )
+    # Parse and validate the complete file before creating or changing any database rows.
+    src = get_or_create_source(db, "GBD")
     loaded = inserted = updated = duplicates = unchanged = 0
     with Run(db, "gbd_import") as run:
         for (disease_id, slug, measure, unit), rows in groups.items():
