@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import apikeys  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
-from app.models import EtlRun, Observation  # noqa: E402
+from app.models import (EtlRun, Observation, Indicator, Source, SurveillanceSeries, SurveillanceWeekly)  # noqa: E402
 from etl.common import Run, get_or_create_source, upsert_indicator, upsert_observations  # noqa: E402
 from app.main import app, limiter  # noqa: E402
 from app.routes_extra import _surveillance_source_code  # noqa: E402
@@ -238,6 +238,14 @@ def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
         second_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
                                .order_by(EtlRun.id.desc()))
         second_metrics = json.loads(second_run.message)
+        source = db.scalar(select(Source).where(Source.code == "TEST_METRICS"))
+        series = list(db.scalars(select(SurveillanceSeries).where(SurveillanceSeries.source_id == source.id)))
+        for item in series:
+            for observation in list(db.scalars(select(SurveillanceWeekly).where(SurveillanceWeekly.series_id == item.id))):
+                db.delete(observation)
+            db.delete(item)
+        db.delete(source)
+        db.commit()
     assert second_metrics["inserted_rows"] == 0
     assert second_metrics["updated_rows"] == 2
 
@@ -288,6 +296,10 @@ def test_observation_upsert_deduplicates_repeated_provider_keys_last_value_wins(
         accepted = upsert_observations(db, indicator.id, rows, metrics=metrics)
         db.commit()
         value = db.scalar(select(Observation.value).where(Observation.indicator_id == indicator.id))
+        db.execute(Observation.__table__.delete().where(Observation.indicator_id == indicator.id))
+        db.delete(indicator)
+        db.delete(source)
+        db.commit()
     assert accepted == 1
     assert metrics == {"inserted_rows": 1, "updated_rows": 0, "duplicate_rows": 1}
     assert value == 12.0
@@ -310,6 +322,10 @@ def test_observation_upsert_reports_update_on_existing_key():
         accepted = upsert_observations(db, indicator.id, [changed], metrics=metrics)
         db.commit()
         value = db.scalar(select(Observation.value).where(Observation.indicator_id == indicator.id))
+        db.execute(Observation.__table__.delete().where(Observation.indicator_id == indicator.id))
+        db.delete(indicator)
+        db.delete(source)
+        db.commit()
     assert accepted == 1
     assert metrics == {"inserted_rows": 0, "updated_rows": 1, "duplicate_rows": 0}
     assert value == 8.0
