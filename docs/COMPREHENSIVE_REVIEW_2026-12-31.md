@@ -37,6 +37,20 @@ The site and API readiness were previously observed passing through the schedule
 - Weekly surveillance writes now validate ISO3 shape, Monday (ISO) or Sunday (CDC MMWR) week starts, metric/unit compatibility, finite non-negative values, and 0–100 bounds for ILI percentages before any persistence.
 - Added regression cases for invalid annual values and intervals, duplicate annual strata, weekly-series type/range errors, and a valid zero-inclusive weekly series.
 
+## Database migration and recovery foundation added in the next batch
+
+- Added Alembic configuration, online/offline migration environment, revision template and a non-destructive baseline revision.
+- The baseline creates missing tables for new databases but does not alter existing table definitions. Its downgrade intentionally does not drop tables; existing databases require schema-drift review before baseline adoption.
+- Added explicit CLI commands: `db-upgrade`, `db-current`, `db-history` and `db-check`. These run before the legacy `init_db()` path and are not automatically invoked by API startup.
+- Backend container now includes migration files and Alembic configuration.
+- PostgreSQL backup creation now uses a private temporary file, gzip verification, atomic rename, SHA-256 sidecar and bounded retention.
+- Added offline backup verifier and a guarded restore script. Restore requires explicit opt-in, exact target database-name confirmation, checksum verification and `psql ON_ERROR_STOP`; it does not drop the target database.
+- Added a database operations runbook describing backup, schema-drift review, disposable restore drills, and evidence required before declaring RPO/RTO.
+- Added migration integration tests, schema/table/column/unique-key/foreign-key contracts, CLI integration checks, backup/restore script syntax and safety tests.
+- CI now checks migration discovery and shell syntax.
+
+These are implementation and automated-test foundations only. No migration has been run against Production, no backup has been taken from Production, and no restore drill has been performed.
+
 ## Findings and required work
 ### 1. Data infrastructure and schema evolution
 - `backend/app/db.py:init_db()` calls SQLAlchemy `Base.metadata.create_all(engine)` at application startup.
