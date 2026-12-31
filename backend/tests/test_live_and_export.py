@@ -553,3 +553,29 @@ def test_run_metric_contract_does_not_allow_schema_version_override():
         run = Run(db, "test:metric-version")
         with pytest.raises(ValueError, match="unsupported ETL metric"):
             run.record(schema_version=99)
+
+
+
+def test_observation_upsert_distinguishes_unchanged_rows_from_value_updates():
+    with SessionLocal() as db:
+        source = get_or_create_source(db, "UPSERT_UNCHANGED_TEST", name="Upsert unchanged fixture")
+        indicator = upsert_indicator(
+            db, "UPSERT_UNCHANGED_TEST", disease_id=None, source_id=source.id,
+            measure="incidence", unit="count", name_en="Upsert unchanged fixture",
+        )
+        db.commit()
+        row = {"country_iso3": "BRA", "year": 2022, "sex": "ALL", "age_group": "ALL",
+               "value": 7.0, "low": 5.0, "high": 9.0, "data_quality": "reported"}
+        first = {}
+        upsert_observations(db, indicator.id, [row], metrics=first)
+        db.commit()
+        second = {}
+        accepted = upsert_observations(db, indicator.id, [row, row], metrics=second)
+        db.commit()
+        db.execute(Observation.__table__.delete().where(Observation.indicator_id == indicator.id))
+        db.delete(indicator)
+        db.delete(source)
+        db.commit()
+    assert accepted == 1
+    assert first == {"inserted_rows": 1, "updated_rows": 0, "unchanged_rows": 0, "duplicate_rows": 0}
+    assert second == {"inserted_rows": 0, "updated_rows": 0, "unchanged_rows": 1, "duplicate_rows": 1}
