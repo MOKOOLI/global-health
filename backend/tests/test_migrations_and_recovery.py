@@ -210,3 +210,94 @@ def test_migration_cli_history_does_not_need_database(tmp_path):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "0001_baseline" in result.stdout + result.stderr
+
+
+def _write_test_dump(path: Path) -> None:
+    import gzip
+    import hashlib
+
+    payload = b"-- PostgreSQL database dump\nCREATE TABLE public.sample (id integer);\n"
+    with gzip.open(path, "wb") as handle:
+        handle.write(payload)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    path.with_name(path.name + ".sha256").write_text(f"{digest}  {path.name}\n")
+
+
+def test_backup_verifier_accepts_valid_checksummed_plain_sql_dump(tmp_path):
+    backup = tmp_path / "valid.sql.gz"
+    _write_test_dump(backup)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "verify-backup.sh"), str(backup)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "structural verification passed" in result.stdout
+
+
+def test_backup_verifier_rejects_corrupted_checksum(tmp_path):
+    backup = tmp_path / "corrupt.sql.gz"
+    _write_test_dump(backup)
+    backup.write_bytes(backup.read_bytes() + b"corruption")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "verify-backup.sh"), str(backup)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+
+
+def test_restore_script_refuses_without_explicit_opt_in(tmp_path):
+    backup = tmp_path / "restore.sql.gz"
+    _write_test_dump(backup)
+    import os
+
+    env = dict(os.environ, DATABASE_URL="postgresql://localhost/disposable", RESTORE_CONFIRM_DATABASE="disposable")
+    env.pop("ALLOW_DATABASE_RESTORE", None)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "restore.sh"), str(backup)],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 10
+    assert "refusing restore" in result.stderr
+
+
+def test_restore_script_refuses_database_name_mismatch_before_psql(tmp_path):
+    backup = tmp_path / "mismatch.sql.gz"
+    _write_test_dump(backup)
+    import os
+
+    env = dict(os.environ, DATABASE_URL="postgresql://localhost/production",
+               RESTORE_CONFIRM_DATABASE="disposable", ALLOW_DATABASE_RESTORE="YES")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "restore.sh"), str(backup)],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode != 0
+    assert "does not exactly match" in result.stderr
+
+
+def test_backup_script_completes_with_mocked_pg_dump_and_checksum(tmp_path):
+    import os
+
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    fake_pg_dump = bindir / "pg_dump"
+    fake_pg_dump.write_text(
+        "#!/usr/bin/env bash\nprintf '%s\\n' '-- PostgreSQL database dump' 'CREATE TABLE public.sample (id integer);'\n"
+    )
+    fake_pg_dump.chmod(0o755)
+    output = tmp_path / "backups"
+    env = dict(os.environ, DATABASE_URL="postgresql://localhost/test",
+               PATH=f"{bindir}:{os.environ['PATH']}")
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "backup.sh"), str(output)],
+        env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    backups = list(output.glob("gh-*.sql.gz"))
+    assert len(backups) == 1
+    assert backups[0].with_name(backups[0].name + ".sha256").is_file()
+    verified = subprocess.run(
+        ["bash", str(ROOT / "scripts" / "verify-backup.sh"), str(backups[0])],
+        capture_output=True, text=True,
+    )
+    assert verified.returncode == 0, verified.stdout + verified.stderr
