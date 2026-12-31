@@ -12,12 +12,12 @@ US,2024,5,4,6,both,national
 """
     metrics = {}
     rows, unmatched = parse_annual_rows(
-        payload, country_col="iso3", year_col="year", value_col="value",
+        payload, country_col="iso2", year_col="year", value_col="value",
         low_col="low", high_col="high", sex_col="sex",
         filters={"scope": "global"}, country_kind="iso2", lookup={"US": "USA"}, metrics=metrics,
     )
     assert len(rows) == 1
-    assert unmatched == ["ZZZ"]
+    assert unmatched == ["XX"]
     assert metrics == {
         "fetched_rows": 6, "parsed_rows": 1, "rejected_rows": 4, "skipped_rows": 1,
     }
