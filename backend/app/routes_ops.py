@@ -49,6 +49,12 @@ def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
             })
     signals.sort(key=lambda x: (x["level"] == "watch", x["weeks_behind_today"] or 0))
     latest_run = db.scalar(select(EtlRun).order_by(EtlRun.id.desc()).limit(1))
+    freshness_counts = {
+        state: sum(1 for job in jobs if job.get("freshness_state") == state)
+        for state in ("fresh", "stale", "failed", "never_succeeded", "unclassified")
+    }
+    synthetic_sources = db.scalar(select(func.count()).select_from(Source).where(Source.is_synthetic.is_(True))) or 0
+    latest_failure = db.scalar(select(EtlRun).where(EtlRun.status == "failed").order_by(EtlRun.id.desc()).limit(1))
     try:
         db.execute(text("select 1"))
         database = "ready"
@@ -59,6 +65,13 @@ def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
         "database": database,
         "counts": counts,
         "source_jobs": jobs,
+        "source_freshness": freshness_counts,
+        "synthetic_sources": synthetic_sources,
+        "latest_failure": ({
+            "job": latest_failure.job,
+            "finished_at": latest_failure.finished_at.isoformat() if latest_failure.finished_at else None,
+            "message": "A recent ingestion job failed; internal exception details are withheld.",
+        } if latest_failure else None),
         "signals_for_review": signals,
         "latest_etl": ({
             "job": latest_run.job,
