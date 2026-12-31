@@ -82,6 +82,9 @@ def test_live_isolates_failures_and_reports_health(client, tmp_path, monkeypatch
     assert jobs["live:bad"]["freshness_state"] == "failed"
     assert jobs["live:bad"]["feed_class"] == "surveillance"
     assert jobs["live:bad"]["expected_interval_hours"] == 240
+    assert jobs["surv_csv"]["latest_observation_date"] is not None
+    assert jobs["surv_csv"]["data_freshness_state"] == "stale"
+    assert jobs["surv_csv"]["observation_age_days"] > 365
 
 
 
