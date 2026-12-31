@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import apikeys  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.models import EtlRun  # noqa: E402
-from etl.common import Run  # noqa: E402
+from etl.common import Run, get_or_create_source, upsert_indicator, upsert_observations  # noqa: E402
 from app.main import app, limiter  # noqa: E402
 from app.routes_extra import _surveillance_source_code  # noqa: E402
 from etl import live  # noqa: E402
@@ -267,3 +267,49 @@ def test_ops_etl_runs_endpoint_accepts_documented_limits(client, limit):
     response = client.get(f"/api/ops/etl-runs?limit={limit}")
     assert response.status_code == 200
     assert len(response.json()["runs"]) <= limit
+
+
+
+def test_observation_upsert_deduplicates_repeated_provider_keys_last_value_wins():
+    with SessionLocal() as db:
+        source = get_or_create_source(db, "UPSERT_DUP_TEST", name="Upsert duplicate fixture")
+        indicator = upsert_indicator(
+            db, "UPSERT_DUP_TEST", disease_id=None, source_id=source.id,
+            measure="incidence", unit="count", name_en="Upsert duplicate fixture",
+        )
+        db.commit()
+        rows = [
+            {"country_iso3": "BRA", "year": 2024, "sex": "ALL", "age_group": "ALL",
+             "value": 10.0, "data_quality": "reported"},
+            {"country_iso3": "BRA", "year": 2024, "sex": "ALL", "age_group": "ALL",
+             "value": 12.0, "data_quality": "reported"},
+        ]
+        metrics = {}
+        accepted = upsert_observations(db, indicator.id, rows, metrics=metrics)
+        db.commit()
+        value = db.scalar(select(Observation.value).where(Observation.indicator_id == indicator.id))
+    assert accepted == 1
+    assert metrics == {"inserted_rows": 1, "updated_rows": 0, "duplicate_rows": 1}
+    assert value == 12.0
+
+
+def test_observation_upsert_reports_update_on_existing_key():
+    with SessionLocal() as db:
+        source = get_or_create_source(db, "UPSERT_UPDATE_TEST", name="Upsert update fixture")
+        indicator = upsert_indicator(
+            db, "UPSERT_UPDATE_TEST", disease_id=None, source_id=source.id,
+            measure="incidence", unit="count", name_en="Upsert update fixture",
+        )
+        db.commit()
+        base = {"country_iso3": "BRA", "year": 2023, "sex": "ALL", "age_group": "ALL",
+                "value": 4.0, "data_quality": "reported"}
+        upsert_observations(db, indicator.id, [base])
+        db.commit()
+        metrics = {}
+        changed = {**base, "value": 8.0}
+        accepted = upsert_observations(db, indicator.id, [changed], metrics=metrics)
+        db.commit()
+        value = db.scalar(select(Observation.value).where(Observation.indicator_id == indicator.id))
+    assert accepted == 1
+    assert metrics == {"inserted_rows": 0, "updated_rows": 1, "duplicate_rows": 0}
+    assert value == 8.0
