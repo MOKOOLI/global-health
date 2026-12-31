@@ -54,7 +54,7 @@ These are implementation and automated-test foundations only. No migration has b
 ## ETL observability and ingestion-integrity batch
 
 - Extended existing ETL run records with versioned JSON metrics in the existing message field; no production schema migration is required for this layer.
-- Recorded duration, retrieval timestamp, attempts, fetched/parsed/rejected/inserted/updated/skipped/duplicate counts, source observation date, and classified failure type/category where measurable.
+- Recorded duration, run start/finish timestamps, attempts, fetched/parsed/rejected/inserted/updated/skipped/duplicate counts, source observation date, and classified failure type/category where measurable.
 - Unknown fetched-row counts remain null rather than being fabricated.
 - Weekly surveillance writes distinguish inserts from updates, report unknown-country rows as rejected, and record the latest observed week.
 - WHO GHO ingestion records raw rows fetched, rows accepted after parsing/country validation, rejected rows, inserted/updated counts and latest observation year.
