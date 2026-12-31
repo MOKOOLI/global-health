@@ -143,23 +143,31 @@ def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEED
                 elapsed_ms = round((time.monotonic() - feed_started) * 1000, 2)
                 # A successful run that wrote zero rows is not proof that the provider was empty:
                 # it may simply contain no new observations. Keep that distinction explicit.
-                row_count = None
+                inserted = updated = unchanged = processed = None
                 if isinstance(result, dict):
-                    for key in ("rows", "added", "inserted", "rows_written"):
-                        if isinstance(result.get(key), int) and not isinstance(result.get(key), bool):
-                            row_count = result[key]
-                            break
+                    inserted = result.get("inserted_rows", result.get("inserted", result.get("added")))
+                    updated = result.get("updated_rows")
+                    unchanged = result.get("unchanged_rows")
+                    processed = result.get("rows", result.get("rows_written"))
+                if isinstance(inserted, int) and not isinstance(inserted, bool) and inserted > 0:
+                    yield_state = "new_rows_inserted"
+                elif isinstance(updated, int) and not isinstance(updated, bool) and updated > 0:
+                    yield_state = "existing_rows_updated"
+                elif isinstance(unchanged, int) and not isinstance(unchanged, bool) and unchanged > 0:
+                    yield_state = "source_unchanged"
+                elif inserted == 0 or (processed == 0) or (isinstance(result, dict) and result.get("added") == 0):
+                    yield_state = "no_new_rows_written"
+                else:
+                    yield_state = "not_reported"
                 report[name] = {
                     "status": "ok",
                     "result": result,
                     "attempts": attempts,
                     "duration_ms": elapsed_ms,
-                    "yield_state": "rows_written" if row_count and row_count > 0 else (
-                        "no_new_rows_written" if row_count == 0 else "not_reported"
-                    ),
+                    "yield_state": yield_state,
                     "yield_note": (
-                        "Zero new writes do not distinguish an unchanged source from no matching observations."
-                        if row_count == 0 else None
+                        "No new rows were inserted; existing observations may have been unchanged or unmatched."
+                        if yield_state == "no_new_rows_written" else None
                     ),
                 }
                 break
