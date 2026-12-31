@@ -88,3 +88,44 @@ def test_surveillance_job_source_mapping():
     assert _surveillance_source_code("surv_who_covid") == "WHO_COVID"
     assert _surveillance_source_code("surv_delphi_fluview") == "CDC_FLUVIEW"
     assert _surveillance_source_code("surv_unknown") is None
+
+
+
+def test_feed_manifest_validation_rejects_duplicate_names():
+    with pytest.raises(ValueError, match="duplicate feed name"):
+        live.validate_feeds([
+            {"name": "same", "kind": "who-gho"},
+            {"name": "same", "kind": "who-don"},
+        ])
+
+
+def test_feed_manifest_validation_rejects_enabled_nndss_placeholders():
+    with pytest.raises(ValueError, match="FILL_ME"):
+        live.validate_feeds([
+            {"name": "measles", "kind": "cdc-nndss", "enabled": True,
+             "disease": "measles", "label": "FILL_ME", "geo": ["FILL_ME"]}
+        ])
+
+
+def test_feed_manifest_validation_allows_disabled_nndss_template():
+    result = live.validate_feeds([
+        {"name": "measles", "kind": "cdc-nndss", "enabled": False,
+         "disease": "measles", "label": "FILL_ME", "geo": ["FILL_ME"]}
+    ])
+    assert result[0]["enabled"] is False
+
+
+def test_feed_manifest_validation_rejects_unknown_kind_and_bad_country_kind():
+    with pytest.raises(ValueError, match="unsupported"):
+        live.validate_feeds([{"name": "unknown", "kind": "mystery"}])
+    with pytest.raises(ValueError, match="country_kind"):
+        live.validate_feeds([
+            {"name": "custom", "kind": "csv", "source": "fixture.csv", "disease": "mpox",
+             "date_col": "date", "value_col": "count", "country_col": "country",
+             "country_kind": "planet"}
+        ])
+
+
+def test_feed_manifest_validation_rejects_non_boolean_enabled():
+    with pytest.raises(ValueError, match="enabled must be a boolean"):
+        live.validate_feeds([{"name": "who", "kind": "who-gho", "enabled": "yes"}])
