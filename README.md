@@ -61,6 +61,8 @@ docker compose exec ollama ollama pull qwen2.5:7b
 
 ## Loading real data
 
+Before scheduling ingestion, validate the manifest without opening a database connection: `python -m etl.run validate-feeds`.
+
 1. **Reference:** `python -m etl.run reference`
 2. **WHO GHO:** `python -m etl.run who`
    Indicator codes are *verified at load time*: the ETL fetches each code's official name and requires the
