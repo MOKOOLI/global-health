@@ -150,8 +150,8 @@ def write_weekly(
         if not isinstance(weeks, dict):
             raise ValueError(f"weekly observations for {iso3} must be a date-to-value mapping")
         for week_start, value in weeks.items():
-            if not isinstance(week_start, date) or isinstance(week_start, datetime) or week_start.weekday() != 0:
-                raise ValueError(f"week_start for {iso3} must be a Monday date")
+            if not isinstance(week_start, date) or isinstance(week_start, datetime) or week_start.weekday() not in (0, 6):
+                raise ValueError(f"week_start for {iso3} must be a Monday or Sunday reporting-week start")
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
                 raise ValueError(f"weekly value for {iso3} on {week_start} must be finite and non-negative")
             if metric == "ili_pct" and value > 100:
