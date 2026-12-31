@@ -58,56 +58,61 @@ def upsert_indicator(db: Session, code: str, **fields) -> Indicator:
 
 def upsert_observations(db: Session, indicator_id: int, rows: Iterable[dict],
                         metrics: dict | None = None) -> int:
-    """Idempotently upsert observations and optionally expose measured row counts.
+    """Idempotently upsert observation strata and report real data-change counts.
 
-    Duplicate keys in one provider payload are collapsed deterministically (last row wins)
-    instead of causing an attribute error or violating the unique constraint.
+    Duplicate keys within one provider payload are collapsed with last-row-wins semantics.
+    A retrieved_at refresh is not counted as a value update when the observation is unchanged.
     """
     existing = {
         (o.country_iso3, o.year, o.sex, o.age_group): o
         for o in db.scalars(select(Observation).where(Observation.indicator_id == indicator_id))
     }
     now = datetime.utcnow()
-    new_rows: dict[tuple, dict] = {}
-    seen_keys: set[tuple] = set()
-    updated = inserted = duplicates = accepted = 0
-    for r in rows:
-        key = (r["country_iso3"], r["year"], r.get("sex", "ALL"), r.get("age_group", "ALL"))
-        repeated = key in seen_keys
-        if repeated:
+    incoming: dict[tuple, dict] = {}
+    duplicates = 0
+    for row in rows:
+        key = (row["country_iso3"], row["year"], row.get("sex", "ALL"), row.get("age_group", "ALL"))
+        if key in incoming:
             duplicates += 1
-        seen_keys.add(key)
-        if key in new_rows:
-            new_rows[key].update(value=r["value"], low=r.get("low"), high=r.get("high"),
-                                 data_quality=r.get("data_quality", "estimated"), retrieved_at=now)
-            continue
-        o = existing.get(key)
-        if o is not None:
-            o.value, o.low, o.high = r["value"], r.get("low"), r.get("high")
-            o.data_quality, o.retrieved_at = r.get("data_quality", "estimated"), now
-            if not repeated:
-                updated += 1
-                accepted += 1
-        else:
-            new_rows[key] = dict(
+        incoming[key] = row
+
+    inserted = updated = unchanged = 0
+    new_rows: list[dict] = []
+    for key, row in incoming.items():
+        value = row["value"]
+        low, high = row.get("low"), row.get("high")
+        quality = row.get("data_quality", "estimated")
+        current = existing.get(key)
+        if current is None:
+            new_rows.append(dict(
                 indicator_id=indicator_id, country_iso3=key[0], year=key[1], sex=key[2], age_group=key[3],
-                value=r["value"], low=r.get("low"), high=r.get("high"),
-                data_quality=r.get("data_quality", "estimated"), retrieved_at=now,
-            )
+                value=value, low=low, high=high, data_quality=quality, retrieved_at=now,
+            ))
             inserted += 1
-            accepted += 1
+            continue
+        changed = (
+            current.value != value or current.low != low or current.high != high
+            or current.data_quality != quality
+        )
+        current.retrieved_at = now
+        if changed:
+            current.value, current.low, current.high = value, low, high
+            current.data_quality = quality
+            updated += 1
+        else:
+            unchanged += 1
+
     table = Observation.__table__
-    values = list(new_rows.values())
-    for i in range(0, len(values), 500):
-        db.execute(insert(table).values(values[i:i + 500]))
+    for i in range(0, len(new_rows), 500):
+        db.execute(insert(table).values(new_rows[i:i + 500]))
         db.commit()
     db.flush()
     if metrics is not None:
         metrics["inserted_rows"] = metrics.get("inserted_rows", 0) + inserted
         metrics["updated_rows"] = metrics.get("updated_rows", 0) + updated
+        metrics["unchanged_rows"] = metrics.get("unchanged_rows", 0) + unchanged
         metrics["duplicate_rows"] = metrics.get("duplicate_rows", 0) + duplicates
-    return accepted
-
+    return len(incoming)
 
 def with_retry(db: Session, fn, tries: int = 4):
     """Run fn(); if the database connection was dropped (e.g. a serverless Postgres that scaled to zero while we were
