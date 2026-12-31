@@ -373,3 +373,66 @@ def test_who_loader_records_fetched_parsed_rejected_and_upsert_counts(monkeypatc
     assert metrics["inserted_rows"] == 1
     assert metrics["updated_rows"] == 0
     assert metrics["source_observed_at"] == "2024"
+
+
+
+@pytest.mark.parametrize("result,expected", [
+    ({"inserted_rows": 3, "updated_rows": 0}, "new_rows_inserted"),
+    ({"inserted_rows": 0, "updated_rows": 2}, "existing_rows_updated"),
+    ({"inserted_rows": 0, "updated_rows": 0, "unchanged_rows": 4}, "source_unchanged"),
+    ({"rows": 0}, "no_new_rows_written"),
+    ({"rows": 5}, "not_reported"),
+])
+def test_live_yield_states_require_measured_write_evidence(tmp_path, monkeypatch, result, expected):
+    manifest = tmp_path / "yield.json"
+    manifest.write_text(json.dumps([{"name": "yield", "kind": "who-gho"}]))
+    monkeypatch.setattr(live, "_dispatch", lambda db, feed: result)
+    with SessionLocal() as db:
+        report = live.run_live(db, feeds_path=manifest, retries=0)
+    assert report["yield"]["yield_state"] == expected
+
+
+def test_run_rejects_unregistered_metric_names():
+    with SessionLocal() as db:
+        run = Run(db, "test:metric-contract")
+        with pytest.raises(ValueError, match="unsupported ETL metric"):
+            run.record(secret_token="never persist arbitrary fields")
+
+
+def test_ops_etl_runs_endpoint_handles_legacy_free_text_message(client):
+    with SessionLocal() as db:
+        record = EtlRun(job="test:legacy-run", status="ok", rows_written=0,
+                        message="legacy diagnostic that must not be returned")
+        db.add(record)
+        db.commit()
+    limiter.hits.clear()
+    response = client.get("/api/ops/etl-runs?job=test%3Alegacy-run")
+    assert response.status_code == 200
+    payload = response.json()["runs"]
+    assert len(payload) == 1
+    assert payload[0]["metrics"] == {"legacy_message_present": True}
+    assert "legacy diagnostic" not in response.text
+    with SessionLocal() as db:
+        db.delete(db.get(EtlRun, payload[0]["id"]))
+        db.commit()
+
+
+def test_ops_summary_includes_only_safe_failure_classification(client):
+    with SessionLocal() as db:
+        record = EtlRun(
+            job="test:safe-failure", status="failed", rows_written=0,
+            message=json.dumps({"schema_version": 1, "failure_category": "transport",
+                                "error_type": "TimeoutException", "error": "token=private"}),
+        )
+        db.add(record)
+        db.commit()
+    limiter.hits.clear()
+    response = client.get("/api/ops/summary")
+    assert response.status_code == 200
+    failure = response.json()["latest_failure"]
+    assert failure["failure_category"] == "transport"
+    assert failure["error_type"] == "TimeoutException"
+    assert "private" not in response.text
+    with SessionLocal() as db:
+        db.delete(db.scalar(select(EtlRun).where(EtlRun.job == "test:safe-failure")))
+        db.commit()
