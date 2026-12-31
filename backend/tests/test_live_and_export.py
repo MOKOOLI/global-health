@@ -153,7 +153,7 @@ def test_live_zero_write_is_not_mislabeled_as_empty_source(tmp_path, monkeypatch
         report = live.run_live(db, feeds_path=manifest, retries=0)
     assert report["zero"]["status"] == "ok"
     assert report["zero"]["yield_state"] == "no_new_rows_written"
-    assert "unchanged source" in report["zero"]["yield_note"]
+    assert "unchanged or unmatched" in report["zero"]["yield_note"]
     assert report["zero"]["attempts"] == 1
     assert report["zero"]["duration_ms"] >= 0
 
@@ -167,7 +167,7 @@ def test_live_retry_attempts_are_reported(tmp_path, monkeypatch):
         calls["n"] += 1
         if calls["n"] == 1:
             raise RuntimeError("temporary network timeout")
-        return {"rows": 3}
+        return {"rows": 3, "inserted_rows": 3, "updated_rows": 0}
 
     monkeypatch.setattr(live, "_dispatch", dispatch)
     monkeypatch.setattr(live.time, "sleep", lambda _: None)
