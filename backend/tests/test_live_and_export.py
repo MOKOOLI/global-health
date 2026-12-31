@@ -319,7 +319,8 @@ def test_observation_upsert_reports_update_on_existing_key():
         db.commit()
         metrics = {}
         changed = {**base, "value": 8.0}
-        accepted = upsert_observations(db, indicator.id, [changed], metrics=metrics)
+        duplicate = {**base, "value": 9.0}
+        accepted = upsert_observations(db, indicator.id, [changed, duplicate], metrics=metrics)
         db.commit()
         value = db.scalar(select(Observation.value).where(Observation.indicator_id == indicator.id))
         db.execute(Observation.__table__.delete().where(Observation.indicator_id == indicator.id))
@@ -327,8 +328,8 @@ def test_observation_upsert_reports_update_on_existing_key():
         db.delete(source)
         db.commit()
     assert accepted == 1
-    assert metrics == {"inserted_rows": 0, "updated_rows": 1, "duplicate_rows": 0}
-    assert value == 8.0
+    assert metrics == {"inserted_rows": 0, "updated_rows": 1, "duplicate_rows": 1}
+    assert value == 9.0
 
 
 
