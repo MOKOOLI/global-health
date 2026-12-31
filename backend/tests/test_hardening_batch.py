@@ -146,7 +146,8 @@ def test_atom_feed_escapes_untrusted_url_attribute(client):
         db.commit()
     response = client.get("/api/feeds/signals.atom", params={"min_level": "watch", "lang": "en"})
     assert response.status_code == 200
-    assert "&quot;" in response.text
+    assert "&gt;" in response.text
+    assert "<script>" not in response.text
     root = ET.fromstring(response.content)
     hrefs = [node.attrib["href"] for node in root.iter() if node.tag.endswith("link")]
     assert malicious_url in hrefs
