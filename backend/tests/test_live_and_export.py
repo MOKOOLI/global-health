@@ -352,6 +352,10 @@ def test_who_loader_records_fetched_parsed_rejected_and_upsert_counts(monkeypatc
         result = who_gho.load_who(db)
         record = db.scalar(select(EtlRun).where(EtlRun.job == "who_gho").order_by(EtlRun.id.desc()))
         metrics = json.loads(record.message)
+        indicator = db.scalar(select(Indicator).where(Indicator.code == "who-telemetry-fixture"))
+        db.execute(Observation.__table__.delete().where(Observation.indicator_id == indicator.id))
+        db.delete(indicator)
+        db.commit()
     assert result["loaded"][0]["rows"] == 1
     assert metrics["fetched_rows"] == 3
     assert metrics["parsed_rows"] == 1
