@@ -135,6 +135,13 @@ def load_who(db: Session, only: str | None = None) -> dict:
             run.rows += n
             report["loaded"].append(dict(slug=cfg["slug"], code=code, rows=n))
             db.commit()
+        report.update(
+            rows=run.rows,
+            inserted_rows=inserted_rows,
+            updated_rows=updated_rows,
+            duplicate_rows=duplicate_rows,
+            rejected_rows=rejected_rows,
+        )
         run.record(
             fetched_rows=fetched_rows,
             parsed_rows=parsed_rows,
