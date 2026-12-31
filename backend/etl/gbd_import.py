@@ -72,7 +72,7 @@ def _age(name: str) -> str:
         return "ALL"
     if n.startswith("age-standardized") or n.startswith("age-standardised"):
         return "ASR"
-    return re.sub(r"\s+", "", name)[:24]
+    return re.sub(r"\s+", "", name)
 
 
 def parse_gbd_csv(path: str, *, countries: dict[str, str], cause_to_disease: dict[str, Disease]):
