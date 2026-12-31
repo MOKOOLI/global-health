@@ -114,3 +114,99 @@ def test_migration_baseline_downgrade_never_drops_tables():
     downgrade = migration.split("def downgrade() -> None:", 1)[1]
     assert "drop_all" not in downgrade
     assert "drop_table" not in downgrade
+
+
+COLUMN_CONTRACTS = [
+    ("country", "iso3"), ("country", "name_en"), ("country", "population_year"),
+    ("disease", "slug"), ("disease", "icd10"), ("disease", "icd11"),
+    ("source", "code"), ("source", "license"), ("source", "is_synthetic"),
+    ("indicator", "code"), ("indicator", "unit"), ("indicator", "age_standardized"),
+    ("observation", "country_iso3"), ("observation", "indicator_id"), ("observation", "year"),
+    ("observation", "value"), ("observation", "low"), ("observation", "high"),
+    ("observation", "data_quality"), ("observation", "retrieved_at"),
+    ("surveillance_series", "metric"), ("surveillance_series", "unit"),
+    ("surveillance_weekly", "week_start"), ("surveillance_weekly", "value"),
+    ("api_key", "key_hash"), ("api_key", "revoked"),
+    ("resilience_event", "event_type"), ("resilience_event", "created_at"),
+]
+
+
+@pytest.mark.parametrize("table,column", COLUMN_CONTRACTS)
+def test_baseline_preserves_critical_schema_columns(tmp_path, table, column):
+    database = tmp_path / f"columns-{table}-{column}.db"
+    command.upgrade(_alembic_config(f"sqlite:///{database}"), "head")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        assert column in {item["name"] for item in inspect(engine).get_columns(table)}
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("table,expected_columns", [
+    ("observation", {"country_iso3", "indicator_id", "year", "sex", "age_group"}),
+    ("surveillance_series", {"disease_id", "country_iso3", "source_id", "metric"}),
+    ("surveillance_weekly", {"series_id", "week_start"}),
+])
+def test_baseline_preserves_idempotent_observation_unique_keys(tmp_path, table, expected_columns):
+    database = tmp_path / f"unique-{table}.db"
+    command.upgrade(_alembic_config(f"sqlite:///{database}"), "head")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        constraints = inspect(engine).get_unique_constraints(table)
+        assert any(set(item.get("column_names") or []) == expected_columns for item in constraints)
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("table,column,target_table,target_column", [
+    ("observation", "country_iso3", "country", "iso3"),
+    ("observation", "indicator_id", "indicator", "id"),
+    ("surveillance_weekly", "series_id", "surveillance_series", "id"),
+    ("surveillance_series", "country_iso3", "country", "iso3"),
+    ("surveillance_series", "disease_id", "disease", "id"),
+])
+def test_baseline_preserves_critical_foreign_keys(tmp_path, table, column, target_table, target_column):
+    database = tmp_path / f"fk-{table}-{column}.db"
+    command.upgrade(_alembic_config(f"sqlite:///{database}"), "head")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        foreign_keys = inspect(engine).get_foreign_keys(table)
+        assert any(
+            item.get("constrained_columns") == [column]
+            and item.get("referred_table") == target_table
+            and item.get("referred_columns") == [target_column]
+            for item in foreign_keys
+        )
+    finally:
+        engine.dispose()
+
+
+def test_migration_cli_upgrade_current_and_check_on_disposable_sqlite(tmp_path):
+    database = tmp_path / "cli-migration.db"
+    import os
+
+    env = dict(os.environ)
+    env["DATABASE_URL"] = f"sqlite:///{database}"
+    for args in (
+        ["db-upgrade"],
+        ["db-current"],
+        ["db-check"],
+    ):
+        result = subprocess.run(
+            ["python", "-m", "etl.run", *args],
+            cwd=BACKEND, env=env, capture_output=True, text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_migration_cli_history_does_not_need_database(tmp_path):
+    import os
+
+    env = dict(os.environ)
+    env["DATABASE_URL"] = f"sqlite:///{tmp_path / 'unused.db'}"
+    result = subprocess.run(
+        ["python", "-m", "etl.run", "db-history"],
+        cwd=BACKEND, env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "0001_baseline" in result.stdout + result.stderr
