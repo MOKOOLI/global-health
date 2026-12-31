@@ -1,0 +1,136 @@
+import json
+import os
+import tempfile
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.db import SessionLocal, init_db
+from app.main import app
+from etl.live import run_live, validate_feeds
+from etl.reference import seed_all
+
+@pytest.fixture(scope="module")
+def client():
+    init_db()
+    with SessionLocal() as db:
+        seed_all(db, with_world_bank=False)
+    with TestClient(app) as test_client:
+        yield test_client
+
+def test_liveness_is_independent_and_readiness_checks_database(client):
+    assert client.get("/api/health/live").json() == {"status": "alive"}
+    assert client.get("/api/health/ready").json() == {"status": "ready"}
+
+def test_security_headers_are_present(client):
+    response = client.get("/api/health/live")
+    assert response.headers["x-content-type-options"] == "nosniff"
+    assert response.headers["x-frame-options"] == "DENY"
+    assert response.headers["referrer-policy"] == "strict-origin-when-cross-origin"
+    assert "geolocation=()" in response.headers["permissions-policy"]
+
+def test_ops_summary_separates_feed_freshness_and_synthetic_sources(client):
+    result = client.get("/api/ops/summary").json()
+    assert set(result["source_freshness"]) == {"fresh", "stale", "failed", "never_succeeded", "unclassified"}
+    assert isinstance(result["synthetic_sources"], int)
+    assert "latest_failure" in result
+
+@pytest.mark.parametrize("value", [None, {}, "[]", 1, 0, True, False, "feed", [None], [1]])
+def test_feed_manifest_requires_json_array_of_objects(value):
+    with pytest.raises(ValueError):
+        validate_feeds(value)
+
+@pytest.mark.parametrize("name", [None, "", " ", "\t", "\n", 1, 0, False, [], {}])
+def test_feed_manifest_rejects_invalid_names(name):
+    with pytest.raises(ValueError, match="name"):
+        validate_feeds([{"name": name, "kind": "who-gho"}])
+
+@pytest.mark.parametrize("kind", [None, "", "WHO-GHO", "who", "unknown", 1, 0, False, [], {}])
+def test_feed_manifest_rejects_unknown_kinds(kind):
+    with pytest.raises(ValueError, match="unsupported"):
+        validate_feeds([{"name": "feed", "kind": kind}])
+
+@pytest.mark.parametrize("enabled", ["true", "false", 1, 0, None, [], {}, "yes", "no", ""])
+def test_feed_manifest_requires_boolean_enabled(enabled):
+    with pytest.raises(ValueError, match="enabled must be a boolean"):
+        validate_feeds([{"name": "feed", "kind": "who-gho", "enabled": enabled}])
+
+@pytest.mark.parametrize("retries", [-1, -10, 11, 100, 999, 1.5, "2", None, True, False])
+def test_run_live_rejects_invalid_retry_counts(retries):
+    with pytest.raises(ValueError, match="retries"):
+        run_live(None, feeds_path="/does/not/exist.json", retries=retries)
+
+@pytest.mark.parametrize("only", [1, "feed", {}, set(), ( "feed", ), [1], [None], [True], [""], ["   "]])
+def test_run_live_rejects_invalid_feed_filters(only, tmp_path):
+    path = tmp_path / "feeds.json"
+    path.write_text(json.dumps([{"name": "feed", "kind": "who-gho"}]), encoding="utf-8")
+    if only == [""] or only == ["   "]:
+        with pytest.raises(ValueError, match="blank"):
+            run_live(None, only=only, feeds_path=path)
+    else:
+        with pytest.raises(ValueError, match="only must be"):
+            run_live(None, only=only, feeds_path=path)
+
+@pytest.mark.parametrize("geo", [None, [], "", [" "], [""], [None], [1], {}, "CA", ["FILL_ME"], ["fill_me"]])
+def test_enabled_nndss_requires_real_geo_values(geo):
+    with pytest.raises(ValueError):
+        validate_feeds([{"name": "nndss", "kind": "cdc-nndss", "enabled": True,
+                         "disease": "measles", "label": "Measles", "geo": geo}])
+
+@pytest.mark.parametrize("country_kind", ["planet", "ISO3", "iso-3", "", None, 1, False, [], {}, "country"])
+def test_csv_feed_rejects_unsupported_country_identifiers(country_kind):
+    with pytest.raises(ValueError, match="country_kind"):
+        validate_feeds([{"name": "csv", "kind": "csv", "source": "data.csv", "disease": "mpox",
+                         "date_col": "date", "value_col": "cases", "country_col": "country",
+                         "country_kind": country_kind}])
+
+@pytest.mark.parametrize("cumulative", ["true", "false", 1, 0, None, [], {}, "yes", "no", "1"])
+def test_csv_feed_requires_boolean_cumulative_flag(cumulative):
+    with pytest.raises(ValueError, match="cumulative must be a boolean"):
+        validate_feeds([{"name": "csv", "kind": "csv", "source": "data.csv", "disease": "mpox",
+                         "date_col": "date", "value_col": "cases", "country_col": "country",
+                         "cumulative": cumulative}])
+
+@pytest.mark.parametrize("field,value", [
+    ("disease", ""), ("disease", None), ("label", ""), ("label", None),
+    ("geo", []), ("geo", None), ("geo", ["FILL_ME"]), ("geo", ["CA", "FILL_ME"]),
+    ("label", "FILL_ME"), ("label", "fill_me"),
+])
+def test_enabled_nndss_rejects_missing_or_placeholder_configuration(field, value):
+    feed = {"name": "nndss", "kind": "cdc-nndss", "enabled": True,
+            "disease": "measles", "label": "Measles", "geo": ["CA"]}
+    feed[field] = value
+    with pytest.raises(ValueError):
+        validate_feeds([feed])
+
+@pytest.mark.parametrize("field", ["source", "disease", "date_col", "value_col", "country_col"])
+def test_enabled_csv_feed_requires_each_mapping_field(field):
+    feed = {"name": "csv", "kind": "csv", "source": "data.csv", "disease": "mpox",
+            "date_col": "date", "value_col": "cases", "country_col": "country"}
+    feed[field] = ""
+    with pytest.raises(ValueError, match="missing required fields"):
+        validate_feeds([feed])
+
+def test_disabled_incomplete_nndss_template_is_allowed():
+    result = validate_feeds([{"name": "nndss", "kind": "cdc-nndss", "enabled": False, "hint": "configure later"}])
+    assert result[0]["enabled"] is False
+
+def test_feed_validation_does_not_mutate_input():
+    original = {"name": "  feed  ", "kind": "who-gho"}
+    validate_feeds([original])
+    assert original["name"] == "  feed  "
+
+def test_feed_filter_trims_whitespace_and_rejects_unknown_names(tmp_path):
+    path = tmp_path / "feeds.json"
+    path.write_text(json.dumps([{"name": "feed", "kind": "who-gho"}]), encoding="utf-8")
+    # No feed is dispatched here because a syntactically valid selected feed is deliberately disabled.
+    path.write_text(json.dumps([{"name": "feed", "kind": "who-gho", "enabled": False}]), encoding="utf-8")
+    assert run_live(None, only=[" feed "], feeds_path=path) == {"feed": {"status": "disabled", "hint": ""}}
+    with pytest.raises(ValueError, match="unknown feed"):
+        run_live(None, only=["missing"], feeds_path=path)
+
+def test_ops_summary_does_not_expose_database_connection_details(client):
+    payload = client.get("/api/ops/summary").json()
+    serialized = json.dumps(payload).lower()
+    assert "postgresql://" not in serialized
+    assert "password=" not in serialized
