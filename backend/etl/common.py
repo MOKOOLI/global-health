@@ -85,7 +85,9 @@ def upsert_observations(db: Session, indicator_id: int, rows: Iterable[dict],
         if o is not None:
             o.value, o.low, o.high = r["value"], r.get("low"), r.get("high")
             o.data_quality, o.retrieved_at = r.get("data_quality", "estimated"), now
-            updated += 1
+            if not repeated:
+                updated += 1
+                accepted += 1
         else:
             new_rows[key] = dict(
                 indicator_id=indicator_id, country_iso3=key[0], year=key[1], sex=key[2], age_group=key[3],
@@ -93,7 +95,7 @@ def upsert_observations(db: Session, indicator_id: int, rows: Iterable[dict],
                 data_quality=r.get("data_quality", "estimated"), retrieved_at=now,
             )
             inserted += 1
-        accepted += 1
+            accepted += 1
     table = Observation.__table__
     values = list(new_rows.values())
     for i in range(0, len(values), 500):
