@@ -7,7 +7,7 @@ const routes = [
   "coverage", "data-dictionary", "provenance", "research-report", "research-workspace", "data-quality", "research-studio",
   "data-gap-observatory", "research-export-builder", "evidence-tracker", "research-intelligence",
   "trend-explorer", "academy", "collaboration", "reproducibility",
-  "review-workflow", "concept-explorer"
+  "review-workflow", "concept-explorer", "preparedness"
 ] as const;
 
 const diseaseFallback = [
