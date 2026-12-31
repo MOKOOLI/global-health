@@ -51,6 +51,20 @@ The site and API readiness were previously observed passing through the schedule
 
 These are implementation and automated-test foundations only. No migration has been run against Production, no backup has been taken from Production, and no restore drill has been performed.
 
+## ETL observability and ingestion-integrity batch
+
+- Extended existing ETL run records with versioned JSON metrics in the existing message field; no production schema migration is required for this layer.
+- Recorded duration, retrieval timestamp, attempts, fetched/parsed/rejected/inserted/updated/skipped/duplicate counts, source observation date, and classified failure type/category where measurable.
+- Unknown fetched-row counts remain null rather than being fabricated.
+- Weekly surveillance writes distinguish inserts from updates, report unknown-country rows as rejected, and record the latest observed week.
+- WHO GHO ingestion records raw rows fetched, rows accepted after parsing/country validation, rejected rows, inserted/updated counts and latest observation year.
+- Fixed a latent duplicate-key failure in WHO observation upserts: duplicate provider rows now collapse deterministically with last-row-wins semantics, and are counted explicitly.
+- Live feed reports include attempts and duration. A zero-write success is explicitly described as "no new rows written", not as proof the source had no observations.
+- Added a read-only /api/ops/etl-runs endpoint with bounded pagination/filtering and safe structured metrics. Raw exception strings and secrets are not returned. Operations summary now includes the latest run metrics and safe failure category.
+- Added regression tests for retry counts, zero-write semantics, failure classification, insert/update/reject counts, duplicate upsert behavior, WHO telemetry and endpoint validation.
+
+This telemetry is intentionally connector-aware: unmeasured provider response counts remain null. It does not claim that all feed adapters yet report raw bytes, source row counts or publication timestamps. CDC NNDSS remains disabled pending label/geography verification.
+
 ## Findings and required work
 ### 1. Data infrastructure and schema evolution
 - `backend/app/db.py:init_db()` calls SQLAlchemy `Base.metadata.create_all(engine)` at application startup.
