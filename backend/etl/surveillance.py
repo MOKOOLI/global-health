@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
@@ -139,6 +140,22 @@ def write_weekly(
     db: Session, disease_slug: str, source_code: str, data: Weekly, *, metric: str = "new_cases",
     unit: str = "count", note: str | None = None, job: str = "surveillance",
 ) -> dict:
+    if metric not in ("new_cases", "new_deaths", "ili_pct"):
+        raise ValueError("metric must be new_cases, new_deaths, or ili_pct")
+    if unit != ("percent" if metric == "ili_pct" else "count"):
+        raise ValueError("unit must be percent for ili_pct and count for case/death metrics")
+    for iso3, weeks in data.items():
+        if not isinstance(iso3, str) or len(iso3) != 3 or not iso3.isalpha() or iso3 != iso3.upper():
+            raise ValueError(f"invalid ISO3 country code: {iso3!r}")
+        if not isinstance(weeks, dict):
+            raise ValueError(f"weekly observations for {iso3} must be a date-to-value mapping")
+        for week_start, value in weeks.items():
+            if not isinstance(week_start, date) or isinstance(week_start, datetime) or week_start.weekday() != 0:
+                raise ValueError(f"week_start for {iso3} must be a Monday date")
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError(f"weekly value for {iso3} on {week_start} must be finite and non-negative")
+            if metric == "ili_pct" and value > 100:
+                raise ValueError(f"ILI percentage for {iso3} on {week_start} must be between 0 and 100")
     disease = db.scalar(select(Disease).where(Disease.slug == disease_slug))
     if disease is None:
         raise ValueError(f"unknown disease slug {disease_slug!r}; run `etl.run reference` first")
