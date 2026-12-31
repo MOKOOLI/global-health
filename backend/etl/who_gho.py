@@ -46,13 +46,14 @@ def fetch_rows(code: str) -> list[dict]:
 
 
 def parse_rows(raw: list[dict], quality: str, dim2: str | None = None) -> list[dict]:
-    """dim2: the one age-group value to accept when the indicator is published by age group (all other values are skipped)."""
+    """Parse country-year GHO rows without coercing malformed dimensions or numeric values."""
+    import math
+    import re
+
     rows = []
     for r in raw:
         if r.get("TimeDimType") != "YEAR" or r.get("NumericValue") is None:
             continue
-        # We only keep total / by-sex breakdowns here. Rows with other dimensions
-        # (age group, residence, wealth quintile...) are skipped to avoid mixing strata.
         dim1 = r.get("Dim1")
         if dim1 is not None and dim1 not in SEX_MAP:
             continue
@@ -63,18 +64,36 @@ def parse_rows(raw: list[dict], quality: str, dim2: str | None = None) -> list[d
                 continue
         elif r.get("Dim2") != dim2:
             continue
-        rows.append(
-            dict(
-                country_iso3=r["SpatialDim"],
-                year=int(r["TimeDim"]),
-                sex=SEX_MAP.get(dim1, "ALL"),
-                age_group="ALL",
-                value=float(r["NumericValue"]),
-                low=r.get("Low"),
-                high=r.get("High"),
-                data_quality=quality,
-            )
-        )
+        iso3 = r.get("SpatialDim")
+        if not isinstance(iso3, str) or not re.fullmatch(r"[A-Z]{3}", iso3):
+            continue
+        try:
+            year_number = float(r.get("TimeDim"))
+            value = float(r["NumericValue"])
+            low = float(r["Low"]) if r.get("Low") not in (None, "") else None
+            high = float(r["High"]) if r.get("High") not in (None, "") else None
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(year_number) or not year_number.is_integer() or not 1800 <= year_number <= 2100:
+            continue
+        if not math.isfinite(value):
+            continue
+        if ((low is not None and not math.isfinite(low))
+                or (high is not None and not math.isfinite(high))
+                or (low is not None and high is not None and low > high)
+                or (low is not None and low > value)
+                or (high is not None and high < value)):
+            continue
+        rows.append(dict(
+            country_iso3=iso3,
+            year=int(year_number),
+            sex=SEX_MAP.get(dim1, "ALL"),
+            age_group="ALL",
+            value=value,
+            low=low,
+            high=high,
+            data_quality=quality,
+        ))
     return rows
 
 
