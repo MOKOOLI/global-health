@@ -11,7 +11,7 @@ The site and API readiness were previously observed passing through the schedule
 ## Changes applied in this branch
 
 - Added least-privilege `permissions: contents: read` to all six existing GitHub Actions workflows.
-- Added CI concurrency grouping and cancellation of superseded runs to avoid unnecessary duplicate CI consumption.
+- Added CI concurrency grouping with queued serialization (rather than cancelling active validation) to avoid interrupting required checks during rapid commits.
 - No production deployment, database mutation, PR merge, secret change, paid service, or external transaction was performed.
 
 ## Additional implementation delivered after the initial review
