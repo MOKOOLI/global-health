@@ -162,7 +162,7 @@ def write_weekly(
     src = get_or_create_source(db, source_code, **SOURCE_DEFS.get(source_code, dict(name=source_code)))
     known = set(db.scalars(select(Country.iso3)))
     n_rows = n_series = 0
-    n_inserted = n_updated = n_rejected = 0
+    n_inserted = n_updated = n_unchanged = n_rejected = 0
     skipped = []
     observed_dates = []
     with Run(db, job) as run:
@@ -188,8 +188,11 @@ def write_weekly(
             for wk, v in weeks.items():
                 row = existing.get(wk)
                 if row is not None:
-                    row.value = float(v)
-                    n_updated += 1
+                    if row.value == float(v):
+                        n_unchanged += 1
+                    else:
+                        row.value = float(v)
+                        n_updated += 1
                 else:
                     new.append(dict(series_id=s.id, week_start=wk, value=float(v)))
             if new:
@@ -203,10 +206,13 @@ def write_weekly(
             rejected_rows=n_rejected,
             inserted_rows=n_inserted,
             updated_rows=n_updated,
+            unchanged_rows=n_unchanged,
             skipped_rows=n_rejected,
             source_observed_at=max(observed_dates).isoformat() if observed_dates else None,
         )
-    return dict(series=n_series, rows=n_rows, skipped_unknown_countries=sorted(set(skipped))[:20])
+    return dict(series=n_series, rows=n_rows, inserted_rows=n_inserted, updated_rows=n_updated,
+                unchanged_rows=n_unchanged, rejected_rows=n_rejected,
+                skipped_unknown_countries=sorted(set(skipped))[:20])
 
 
 # ------------------------------------------------------------------------ JHU COVID (cumulative -> weekly)
