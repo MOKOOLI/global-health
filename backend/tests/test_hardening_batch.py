@@ -255,7 +255,10 @@ def test_annual_loader_skips_unknown_iso3_without_foreign_key_failure(client, tm
     from etl.annual_csv import load_annual_csv
 
     source = tmp_path / "unknown-country.csv"
-    source.write_text("iso3,year,value\nZZZ,2020,12\nUSA,2020,8\n", encoding="utf-8")
+    source.write_text("""iso3,year,value
+ZZZ,2020,12
+USA,2020,8
+""", encoding="utf-8")
     with SessionLocal() as db:
         result = load_annual_csv(
             db, str(source), source_code="TEST_UNKNOWN_ISO3", source_name="Unknown country fixture",
