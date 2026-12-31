@@ -134,3 +134,19 @@ def test_ops_summary_does_not_expose_database_connection_details(client):
     serialized = json.dumps(payload).lower()
     assert "postgresql://" not in serialized
     assert "password=" not in serialized
+
+def test_atom_feed_escapes_untrusted_url_attribute(client):
+    import xml.etree.ElementTree as ET
+    from app.db import SessionLocal
+    from app.models import OutbreakAlert
+
+    malicious_url = 'https://example.test/path?x="><script>alert(1)</script>'
+    with SessionLocal() as db:
+        db.add(OutbreakAlert(title="Quoted \"alert\"", url=malicious_url, source="TEST"))
+        db.commit()
+    response = client.get("/api/feeds/signals.atom", params={"min_level": "watch", "lang": "en"})
+    assert response.status_code == 200
+    assert "&quot;" in response.text
+    root = ET.fromstring(response.content)
+    hrefs = [node.attrib["href"] for node in root.iter() if node.tag.endswith("link")]
+    assert malicious_url in hrefs
