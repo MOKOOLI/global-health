@@ -65,3 +65,8 @@ data-loss window. Do not claim RPO/RTO until repeated timed drills have evidence
 - [ ] API readiness and representative endpoints passed.
 - [ ] Restore duration and backup age recorded.
 - [ ] Follow-up issues assigned before production change.
+
+
+## ETL observability
+
+Recent executions can be inspected through the read-only API endpoint `GET /api/ops/etl-runs?limit=30`, optionally filtered by `job` or `status`. The endpoint returns versioned, structured counts and timing without raw exception strings or secrets. Metrics that a connector cannot measure are null; zero newly written rows must not be interpreted as proof that the upstream source contained no observations. Compare `source_observed_at` with `retrieved_at` to distinguish the observation period from the time the Atlas fetched it.
