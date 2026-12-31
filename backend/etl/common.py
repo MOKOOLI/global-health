@@ -56,48 +56,51 @@ def upsert_indicator(db: Session, code: str, **fields) -> Indicator:
     return ind
 
 
-def upsert_observations(db: Session, indicator_id: int, rows: Iterable[dict]) -> int:
-    """rows: dicts with country_iso3, year, sex, age_group, value, low, high, data_quality.
+def upsert_observations(db: Session, indicator_id: int, rows: Iterable[dict],
+                        metrics: dict | None = None) -> int:
+    """Idempotently upsert observations and optionally expose measured row counts.
 
-    Idempotent: existing (country, year, sex, age_group) rows are updated in place.
+    Duplicate keys in one provider payload are collapsed deterministically (last row wins)
+    instead of causing an attribute error or violating the unique constraint.
     """
     existing = {
         (o.country_iso3, o.year, o.sex, o.age_group): o
         for o in db.scalars(select(Observation).where(Observation.indicator_id == indicator_id))
     }
     now = datetime.utcnow()
-    new_rows, n = [], 0
+    new_rows: dict[tuple, dict] = {}
+    updated = inserted = duplicates = accepted = 0
     for r in rows:
         key = (r["country_iso3"], r["year"], r.get("sex", "ALL"), r.get("age_group", "ALL"))
+        if key in new_rows:
+            duplicates += 1
+            new_rows[key].update(value=r["value"], low=r.get("low"), high=r.get("high"),
+                                 data_quality=r.get("data_quality", "estimated"), retrieved_at=now)
+            continue
         o = existing.get(key)
         if o is not None:
             o.value, o.low, o.high = r["value"], r.get("low"), r.get("high")
             o.data_quality, o.retrieved_at = r.get("data_quality", "estimated"), now
+            updated += 1
         else:
-            new_rows.append(
-                dict(
-                    indicator_id=indicator_id,
-                    country_iso3=key[0],
-                    year=key[1],
-                    sex=key[2],
-                    age_group=key[3],
-                    value=r["value"],
-                    low=r.get("low"),
-                    high=r.get("high"),
-                    data_quality=r.get("data_quality", "estimated"),
-                    retrieved_at=now,
-                )
+            new_rows[key] = dict(
+                indicator_id=indicator_id, country_iso3=key[0], year=key[1], sex=key[2], age_group=key[3],
+                value=r["value"], low=r.get("low"), high=r.get("high"),
+                data_quality=r.get("data_quality", "estimated"), retrieved_at=now,
             )
-            existing[key] = True  # type: ignore[assignment]  # guard against dup keys in input
-        n += 1
-    # Insert in modest multi-row statements and commit each chunk: one 5,000-row executemany held open over a slow or
-    # flaky link (e.g. a remote Neon database) gets the connection dropped. The load is idempotent, so a re-run resumes.
+            inserted += 1
+        accepted += 1
     table = Observation.__table__
-    for i in range(0, len(new_rows), 500):
-        db.execute(insert(table).values(new_rows[i:i + 500]))
+    values = list(new_rows.values())
+    for i in range(0, len(values), 500):
+        db.execute(insert(table).values(values[i:i + 500]))
         db.commit()
     db.flush()
-    return n
+    if metrics is not None:
+        metrics["inserted_rows"] = metrics.get("inserted_rows", 0) + inserted
+        metrics["updated_rows"] = metrics.get("updated_rows", 0) + updated
+        metrics["duplicate_rows"] = metrics.get("duplicate_rows", 0) + duplicates
+    return accepted
 
 
 def with_retry(db: Session, fn, tries: int = 4):
@@ -139,6 +142,7 @@ class Run:
             "inserted_rows": 0,
             "updated_rows": 0,
             "skipped_rows": 0,
+            "duplicate_rows": 0,
             "attempts": 1,
             "source_observed_at": None,
         }
