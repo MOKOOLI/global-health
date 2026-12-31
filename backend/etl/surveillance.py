@@ -162,14 +162,18 @@ def write_weekly(
     src = get_or_create_source(db, source_code, **SOURCE_DEFS.get(source_code, dict(name=source_code)))
     known = set(db.scalars(select(Country.iso3)))
     n_rows = n_series = 0
+    n_inserted = n_updated = n_rejected = 0
     skipped = []
+    observed_dates = []
     with Run(db, job) as run:
         for iso3, weeks in data.items():
             if iso3 not in known:
                 skipped.append(iso3)
+                n_rejected += len(weeks)
                 continue
             if not weeks:
                 continue
+            observed_dates.extend(weeks.keys())
             s = db.scalar(select(SurveillanceSeries).where(
                 SurveillanceSeries.disease_id == disease.id, SurveillanceSeries.country_iso3 == iso3,
                 SurveillanceSeries.source_id == src.id, SurveillanceSeries.metric == metric))
@@ -185,13 +189,23 @@ def write_weekly(
                 row = existing.get(wk)
                 if row is not None:
                     row.value = float(v)
+                    n_updated += 1
                 else:
                     new.append(dict(series_id=s.id, week_start=wk, value=float(v)))
             if new:
                 db.bulk_insert_mappings(SurveillanceWeekly, new)
+                n_inserted += len(new)
             n_rows += len(weeks)
             n_series += 1
         run.rows = n_rows
+        run.record(
+            parsed_rows=n_rows,
+            rejected_rows=n_rejected,
+            inserted_rows=n_inserted,
+            updated_rows=n_updated,
+            skipped_rows=n_rejected,
+            source_observed_at=max(observed_dates).isoformat() if observed_dates else None,
+        )
     return dict(series=n_series, rows=n_rows, skipped_unknown_countries=sorted(set(skipped))[:20])
 
 
