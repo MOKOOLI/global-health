@@ -60,6 +60,8 @@ These are implementation and automated-test foundations only. No migration has b
 - WHO GHO ingestion records raw rows fetched, rows accepted after parsing/country validation, rejected rows, inserted/updated counts and latest observation year.
 - Fixed a latent duplicate-key failure in WHO observation upserts: duplicate provider rows now collapse deterministically with last-row-wins semantics, and are counted explicitly.
 - Live feed reports include attempts and duration. A zero-write success is explicitly described as "no new rows written", not as proof the source had no observations.
+- Surveillance upserts distinguish genuinely changed rows from unchanged rows; live outcomes are now separated into new inserts, existing-row updates, unchanged source observations, no new writes, and unreported counts.
+- Source-health output now separates ETL execution freshness from observation freshness, including observation age and future-dated data. Custom weekly CSV feeds are included in the source-code mapping.
 - Added a read-only /api/ops/etl-runs endpoint with bounded pagination/filtering and safe structured metrics. Raw exception strings and secrets are not returned. Operations summary now includes the latest run metrics and safe failure category.
 - Added regression tests for retry counts, zero-write semantics, failure classification, insert/update/reject counts, duplicate upsert behavior, WHO telemetry and endpoint validation.
 
