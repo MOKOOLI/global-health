@@ -71,6 +71,8 @@ def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
         "latest_failure": ({
             "job": latest_failure.job,
             "finished_at": latest_failure.finished_at.isoformat() if latest_failure.finished_at else None,
+            "failure_category": _etl_metrics(latest_failure).get("failure_category"),
+            "error_type": _etl_metrics(latest_failure).get("error_type"),
             "message": "A recent ingestion job failed; internal exception details are withheld.",
         } if latest_failure else None),
         "signals_for_review": signals,
@@ -99,7 +101,7 @@ def _etl_metrics(record: EtlRun) -> dict:
         return {"legacy_message_present": True}
     keys = (
         "fetched_rows", "parsed_rows", "rejected_rows", "inserted_rows",
-        "updated_rows", "skipped_rows", "attempts", "source_observed_at",
+        "updated_rows", "skipped_rows", "duplicate_rows", "attempts", "source_observed_at",
         "retrieved_at", "duration_ms", "failure_category", "error_type",
     )
     return {key: payload.get(key) for key in keys if key in payload}
