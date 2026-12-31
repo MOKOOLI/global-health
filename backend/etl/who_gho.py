@@ -83,6 +83,8 @@ def load_who(db: Session, only: str | None = None) -> dict:
     countries = {c for c in db.scalars(select(Country.iso3))}
     diseases = {d.slug: d for d in db.scalars(select(Disease))}
     report: dict = {"loaded": [], "skipped": []}
+    fetched_rows = parsed_rows = rejected_rows = inserted_rows = updated_rows = duplicate_rows = 0
+    latest_observation_year = None
 
     with Run(db, "who_gho") as run:
         for cfg in WHO_INDICATORS:
@@ -96,7 +98,16 @@ def load_who(db: Session, only: str | None = None) -> dict:
                 )
                 continue
             disease = diseases.get(cfg["disease"]) if cfg["disease"] else None
-            rows = [r for r in parse_rows(fetch_rows(code), cfg["quality"], cfg.get("dim2")) if r["country_iso3"] in countries]  # download first
+            raw_rows = fetch_rows(code)
+            fetched_rows += len(raw_rows)
+            parsed_all = parse_rows(raw_rows, cfg["quality"], cfg.get("dim2"))
+            rows = [r for r in parsed_all if r["country_iso3"] in countries]
+            parsed_rows += len(rows)
+            rejected_rows += len(raw_rows) - len(rows)
+            if rows:
+                latest_observation_year = max(
+                    latest_observation_year or 0, max(row["year"] for row in rows)
+                )
 
             def write(cfg=cfg, code=code, name=name, disease=disease, rows=rows):
                 ind = upsert_indicator(
@@ -113,10 +124,25 @@ def load_who(db: Session, only: str | None = None) -> dict:
                     higher_is_worse=cfg.get("higher_is_worse", True),
                 )
                 db.commit()
-                return upsert_observations(db, ind.id, rows)
+                write_metrics = {}
+                count = upsert_observations(db, ind.id, rows, metrics=write_metrics)
+                return count, write_metrics
 
-            n = with_retry(db, write)
+            n, write_metrics = with_retry(db, write)
+            inserted_rows += write_metrics.get("inserted_rows", 0)
+            updated_rows += write_metrics.get("updated_rows", 0)
+            duplicate_rows += write_metrics.get("duplicate_rows", 0)
             run.rows += n
             report["loaded"].append(dict(slug=cfg["slug"], code=code, rows=n))
             db.commit()
+        run.record(
+            fetched_rows=fetched_rows,
+            parsed_rows=parsed_rows,
+            rejected_rows=rejected_rows,
+            inserted_rows=inserted_rows,
+            updated_rows=updated_rows,
+            duplicate_rows=duplicate_rows,
+            skipped_rows=len(report["skipped"]),
+            source_observed_at=str(latest_observation_year) if latest_observation_year else None,
+        )
     return report
