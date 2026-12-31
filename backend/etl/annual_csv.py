@@ -107,6 +107,12 @@ def load_annual_csv(db: Session, path: str, *, source_code: str, source_name: st
         lookup = country_lookup(db) if kind == "name" else {c.iso2.upper(): c.iso3 for c in db.scalars(select(Country)) if c.iso2}
     with Run(db, f"annual:{indicator_code}") as run:
         rows, unmatched = parse_annual_rows(text, lookup=lookup, **cols)
+        from app.models import Country
+        known_iso3 = set(db.scalars(select(Country.iso3)))
+        unknown_iso3 = sorted({row["country_iso3"] for row in rows if row["country_iso3"] not in known_iso3})
+        if unknown_iso3:
+            rows = [row for row in rows if row["country_iso3"] in known_iso3]
+            unmatched = sorted(set(unmatched) | set(unknown_iso3))
         src = get_or_create_source(db, source_code, name=source_name, url=source_url, license=license, citation=citation,
                                    is_synthetic=False)
         ind = upsert_indicator(db, indicator_code, disease_id=d.id, source_id=src.id, measure=measure, unit=unit,
