@@ -461,3 +461,58 @@ def test_observation_freshness_policy_is_independent_and_explicit(
     )
     assert age == expected_age
     assert state == expected_state
+
+
+
+def test_ops_etl_runs_endpoint_filters_by_job_and_status(client):
+    with SessionLocal() as db:
+        record = EtlRun(job="test:filter-fixture", status="failed", rows_written=0,
+                        message=json.dumps({"schema_version": 1, "failure_category": "processing",
+                                            "error": "must not be returned"}))
+        db.add(record)
+        db.commit()
+        record_id = record.id
+    limiter.hits.clear()
+    response = client.get("/api/ops/etl-runs?job=test%3Afilter-fixture&status=failed")
+    assert response.status_code == 200
+    items = response.json()["runs"]
+    assert len(items) == 1 and items[0]["id"] == record_id
+    assert items[0]["metrics"]["failure_category"] == "processing"
+    assert "must not be returned" not in response.text
+    with SessionLocal() as db:
+        db.delete(db.get(EtlRun, record_id))
+        db.commit()
+
+
+def test_ops_etl_runs_endpoint_rejects_limit_above_maximum(client):
+    limiter.hits.clear()
+    assert client.get("/api/ops/etl-runs?limit=101").status_code == 422
+
+
+def test_ops_summary_reports_both_ingestion_and_observation_freshness(client):
+    limiter.hits.clear()
+    response = client.get("/api/ops/summary")
+    assert response.status_code == 200
+    payload = response.json()
+    assert "source_freshness" in payload
+    assert "observation_freshness" in payload
+    assert set(payload["observation_freshness"]) == {
+        "fresh", "stale", "future_dated", "no_observations", "unclassified", "not_applicable"
+    }
+
+
+@pytest.mark.parametrize("metric,value", [
+    ("fetched_rows", 100), ("parsed_rows", 90), ("rejected_rows", 10),
+    ("inserted_rows", 20), ("updated_rows", 30), ("unchanged_rows", 40),
+    ("duplicate_rows", 2), ("skipped_rows", 1), ("attempts", 3),
+    ("duration_ms", 123.45), ("failure_category", "transport"),
+])
+def test_etl_metrics_api_whitelist_preserves_supported_operational_fields(metric, value):
+    from app.routes_ops import _etl_metrics
+
+    record = EtlRun(job="test:metric-whitelist", status="ok",
+                    message=json.dumps({"schema_version": 1, metric: value,
+                                        "secret": "never-return", "error": "private exception"}))
+    result = _etl_metrics(record)
+    assert result[metric] == value
+    assert "secret" not in result and "error" not in result
