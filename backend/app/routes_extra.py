@@ -170,6 +170,12 @@ def source_health(db: Session = Depends(get_db)):
     return dict(jobs=sorted(out, key=lambda r: r["job"]), time=now.isoformat())
 
 
+@router.get("/health/live")
+def live():
+    """Liveness probe: process is serving requests; independent of database state."""
+    return {"status": "alive"}
+
+
 @router.get("/health/ready")
 def ready(db: Session = Depends(get_db)):
     """Readiness probe: the database answers."""
