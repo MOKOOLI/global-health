@@ -221,7 +221,7 @@ def test_run_classifies_failed_execution(message, category):
 
 def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
     with SessionLocal() as db:
-        first = {date(2026, 12, 7): 12.0, date(2026, 12, 14): 15.0}
+        first = {date(2001, 12, 3): 12.0, date(2001, 12, 10): 15.0}
         result = S.write_weekly(db, "mpox", "TEST_METRICS", {"BRA": first, "ZZZ": first},
                                 job="test:weekly-metrics")
         first_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
@@ -232,7 +232,7 @@ def test_weekly_writer_records_insert_update_reject_and_observation_metrics():
         assert first_metrics["inserted_rows"] == 2
         assert first_metrics["updated_rows"] == 0
         assert first_metrics["rejected_rows"] == 2
-        assert first_metrics["source_observed_at"] == "2026-12-14"
+        assert first_metrics["source_observed_at"] == "2001-12-10"
 
         S.write_weekly(db, "mpox", "TEST_METRICS", {"BRA": first}, job="test:weekly-metrics")
         second_run = db.scalar(select(EtlRun).where(EtlRun.job == "test:weekly-metrics")
