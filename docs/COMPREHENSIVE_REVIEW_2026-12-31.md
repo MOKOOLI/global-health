@@ -1,0 +1,111 @@
+# Global Health Atlas — Comprehensive engineering review
+Date: 2026-12-31
+Scope: repository main branch, open pull requests, GitHub Actions definitions, backend persistence/rate limiting, ETL feed configuration, frontend build configuration, and recent operational evidence.
+
+## Executive status
+
+This review is based on the repository state at main commit `d0c759781a7fa336f1ac493a11e69ceb1b4ef516`. Production was not modified. A dedicated branch, `audit/global-health-comprehensive-hardening`, contains the first safe hardening changes.
+
+The site and API readiness were previously observed passing through the scheduled uptime workflow. That proves endpoint availability at probe time only; it does not prove current upstream data freshness, scientific validity, backup recoverability, or global availability.
+
+## Changes applied in this branch
+
+- Added least-privilege `permissions: contents: read` to all six existing GitHub Actions workflows.
+- Added CI concurrency grouping and cancellation of superseded runs to avoid unnecessary duplicate CI consumption.
+- No production deployment, database mutation, PR merge, secret change, paid service, or external transaction was performed.
+
+## Findings and required work
+
+### 1. Data infrastructure and schema evolution
+- `backend/app/db.py:init_db()` calls SQLAlchemy `Base.metadata.create_all(engine)` at application startup.
+- There is no migration framework or versioned migration history in the reviewed main tree.
+- This is acceptable for creating missing tables in a new database, but it is not a safe schema-upgrade strategy for an existing production database.
+- Required: introduce Alembic with a reviewed baseline migration; test upgrade from a production-like schema and rollback/forward-recovery strategy before changing startup behavior.
+- Required: document backup retention, restore drills, RPO/RTO, and prove restore into an isolated database before claiming disaster recovery.
+
+### 2. Global disease and indicator coverage
+- The catalogue is anchored on 63 ICD-10 disease entries; catalogue breadth must not be represented as observed data coverage.
+- README documents that broad GBD coverage requires a user-exported IHME CSV; there is no confirmed public bulk API integration.
+- Required: publish a per-disease × measure × country × year coverage matrix, distinguish zero from missing, and show source/denominator/age/sex metadata.
+- Required: keep IHME licensing and any commercial restrictions attached to each imported dataset; do not infer permission from public accessibility.
+
+### 3. Live surveillance and feed health
+- `backend/etl/live_feeds.json` contains WHO GHO, WHO DON, CDC HAN, OWID mpox, WHO COVID and CDC FluView enabled.
+- CDC NNDSS measles remains disabled with `FILL_ME` label/geography placeholders. It must remain disabled until exact provider labels and geography codes are validated.
+- Zero newly ingested rows must be classified as: no new upstream records, source returned no records, parser/schema drift, or ingestion failure. A bare zero is not sufficient operational status.
+- Required: persist per-feed HTTP status, fetched/parsed/rejected/inserted/updated counts, source observation dates, retrieval timestamp, and a structured failure reason.
+- Required: alert on repeated failures and unexpected zero-yield only after source-specific cadence/grace periods have been curator-verified.
+
+### 4. Early warning and forecasting
+- Weekly surveillance series and annual burden observations are separate data models; preserve this distinction in all public charts and exports.
+- Forecasts and statistical flags must remain explicitly indicative, back-tested, uncertainty-aware, and never described as official outbreak declarations.
+- Required: evaluate calibration and false-alert rates by disease/source/region, include reporting-completeness context, and prevent annual modelled estimates from entering weekly outbreak detection.
+
+### 5. Country intelligence
+- Required: expose latest observation date, source retrieval time, reporting completeness, population denominator year, source coverage, and missingness in country profiles.
+- Do not interpret missing reports as zero cases or absence of disease.
+- Required: ensure all country comparisons align measure, unit, age, sex, period, case definition and estimation status.
+
+### 6. Disease intelligence
+- Required: establish curator-reviewed crosswalks between ICD-10/ICD-11, WHO indicators, GBD causes and national case definitions.
+- Similar names alone do not establish equivalence.
+- Required: retain provenance, uncertainty intervals, licence and source citations in every downloadable dataset.
+
+### 7. Data quality
+- Required: non-destructive validation for impossible values, percentage bounds, invalid confidence intervals, duplicate strata, unit mismatch, implausible jumps and population-denominator mismatch.
+- Statistical outliers must be review signals, not automatic deletions.
+- Required: provide tests for synthetic-source exclusion and missing-vs-zero semantics.
+
+### 8. Research intelligence and reproducibility
+- Required: every analysis export should include query parameters, data snapshot/version, retrieval date, source citations, transformation version, inclusion/exclusion rules and software version.
+- Required: reproducible CSV/JSON exports and a manifest with checksums.
+- Do not imply that generated narrative or AI summaries are peer-reviewed evidence.
+
+### 9. Developer ecosystem
+- Required: document API authentication, quotas, error semantics, versioning and deprecation policy.
+- The current in-process limiter is not shared across workers. Redis support exists but is optional; Redis outage intentionally fails open.
+- Before horizontal scaling, either require a shared limiter or explicitly accept and document per-replica limits. If Redis is used, define outage policy and monitoring.
+- API-key daily usage counters and developer self-service must be reviewed for privacy, retention and abuse prevention before exposure.
+
+### 10. Frontend and UX
+- Required: run route regression, typecheck, production build, accessibility checks, RTL/LTR visual review and mobile checks on every UI batch.
+- The current Next.js config disables linting during build; restore lint/type quality gates separately rather than relying on build alone.
+- Required: show retrieval time and observation period separately and make data-quality disclaimers visible in maps, tables, charts and exports.
+
+### 11. Security and resilience
+- Baseline security headers and API-key hashing are present.
+- `trust_proxy` defaults to false; enable only behind a trusted proxy that overwrites forwarding headers.
+- Redis rate limiting fails open on Redis errors; document this as a deliberate availability/security trade-off.
+- Required: audit CORS, admin endpoints, secret handling, log redaction, dependency advisories, SSRF boundaries and authorization tests.
+- Required: run a real restore drill and verify monitoring from an external runner. A green uptime check is not a backup test or an SLA.
+
+### 12. Production and release
+- No GitHub Release was observed in the reviewed repository state.
+- Required: define release tags, changelog, migration gate, CI green gate, deployment rollback, data snapshot retention, privacy notice and incident response.
+- Current scheduled workflows should be monitored for overlap and Actions-minute consumption; the new CI concurrency rule reduces duplicate CI runs but does not alter ETL schedules.
+
+## Open pull requests
+
+- PR #39 contains a broad 200-commit, 42-file intelligence/developer-platform change set and is reported as non-mergeable/diverged from main. It must not be merged wholesale. Rebase or reconstruct it in smaller logical slices, inspect each diff, and run the full test/build matrix.
+- PR #38 is documentation-oriented and should still be checked against current commands and paths.
+- PR #30 narrows CDC HAN ingestion; validate its URL filter against current provider responses and regression fixtures.
+- PR #25 adds preparedness guidance; verify all linked WHO references and ensure user-entered assessments remain local and clearly non-certifying.
+
+## Validation still required
+
+The branch was changed through the GitHub API; no local checkout or test runner was available in this operation. Therefore no test, typecheck, frontend build, deployment, migration, live ETL, or restore drill is claimed as passing. CI must run on this branch before merge.
+
+## Acceptance gates
+
+1. Backend tests and new migration upgrade tests pass against SQLite and PostgreSQL.
+2. Frontend route tests, typecheck and production build pass.
+3. Feed tests cover empty responses, schema drift, duplicate ingestion and source outages.
+4. A sample export is independently reproducible from its manifest.
+5. Security tests cover API keys, proxy trust, admin routes, rate-limit fallback and secret leakage.
+6. A backup is restored to an isolated database and validated.
+7. Production readiness, data freshness and source quality are reported as separate states.
+8. All source licences and citations are reviewed before any paid/commercial feature is enabled.
+
+## Change control
+
+This branch is intentionally non-production. Merge only after CI and review. No PR was merged and no production data was altered.
