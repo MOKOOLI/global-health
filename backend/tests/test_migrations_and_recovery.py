@@ -350,3 +350,63 @@ def test_restore_streams_only_after_empty_database_check(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert state.is_file()
     assert "restore command completed" in result.stdout
+
+
+
+from sqlalchemy import BigInteger, Boolean, Date, DateTime, Float, Integer, String
+
+
+COLUMN_TYPE_CONTRACTS = [
+    ("country", "iso3", String), ("country", "population", BigInteger),
+    ("country", "population_year", Integer), ("disease", "slug", String),
+    ("source", "is_synthetic", Boolean), ("indicator", "measure", String),
+    ("observation", "year", Integer), ("observation", "value", Float),
+    ("observation", "low", Float), ("observation", "high", Float),
+    ("observation", "retrieved_at", DateTime), ("surveillance_weekly", "week_start", Date),
+    ("surveillance_weekly", "value", Float), ("api_key", "revoked", Boolean),
+]
+
+
+@pytest.mark.parametrize("table,column,expected_type", COLUMN_TYPE_CONTRACTS)
+def test_baseline_preserves_critical_column_types(tmp_path, table, column, expected_type):
+    database = tmp_path / f"type-{table}-{column}.db"
+    command.upgrade(_alembic_config(f"sqlite:///{database}"), "head")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        actual = next(item["type"] for item in inspect(engine).get_columns(table) if item["name"] == column)
+        assert isinstance(actual, expected_type)
+    finally:
+        engine.dispose()
+
+
+def test_baseline_preserves_query_and_lookup_indexes(tmp_path):
+    database = tmp_path / "index-contracts.db"
+    command.upgrade(_alembic_config(f"sqlite:///{database}"), "head")
+    engine = create_engine(f"sqlite:///{database}")
+    expected = {
+        "country": {"ix_country_iso_numeric", "ix_country_region", "ix_country_who_region"},
+        "disease": {"ix_disease_slug", "ix_disease_category"},
+        "indicator": {"ix_indicator_code", "ix_indicator_disease_id", "ix_indicator_measure"},
+        "observation": {"ix_obs_indicator_year", "ix_obs_country_indicator"},
+        "surveillance_series": {"ix_surv_disease"},
+        "surveillance_weekly": {"ix_surv_week_series"},
+        "resilience_event": {"ix_resilience_event_event_type", "ix_resilience_event_component",
+                             "ix_resilience_event_status", "ix_resilience_event_created_at"},
+    }
+    try:
+        for table, names in expected.items():
+            actual = {item["name"] for item in inspect(engine).get_indexes(table)}
+            assert names.issubset(actual), f"{table}: missing {names - actual}"
+    finally:
+        engine.dispose()
+
+
+def test_api_key_hash_has_database_uniqueness_constraint(tmp_path):
+    database = tmp_path / "api-key-unique.db"
+    command.upgrade(_alembic_config(f"sqlite:///{database}"), "head")
+    engine = create_engine(f"sqlite:///{database}")
+    try:
+        unique = inspect(engine).get_unique_constraints("api_key")
+        assert any(item.get("column_names") == ["key_hash"] for item in unique)
+    finally:
+        engine.dispose()
