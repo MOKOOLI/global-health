@@ -151,3 +151,21 @@ def test_atom_feed_escapes_untrusted_url_attribute(client):
     root = ET.fromstring(response.content)
     hrefs = [node.attrib["href"] for node in root.iter() if node.tag.endswith("link")]
     assert malicious_url in hrefs
+
+@pytest.mark.parametrize("kind,field,value", [
+    ("csv", "source", 123), ("csv", "disease", {}), ("csv", "date_col", 1),
+    ("csv", "value_col", None), ("csv", "country_col", []),
+    ("cdc-nndss", "disease", 123), ("cdc-nndss", "label", {}),
+    ("who-gho", "only", "TB"), ("who-gho", "only", [1]), ("who-gho", "only", [" "]),
+])
+def test_feed_manifest_rejects_wrong_field_types(kind, field, value):
+    if kind == "csv":
+        feed = {"name": "csv", "kind": "csv", "source": "data.csv", "disease": "mpox",
+                "date_col": "date", "value_col": "cases", "country_col": "country"}
+    elif kind == "cdc-nndss":
+        feed = {"name": "nndss", "kind": "cdc-nndss", "disease": "measles", "label": "Measles", "geo": ["CA"]}
+    else:
+        feed = {"name": "who", "kind": "who-gho"}
+    feed[field] = value
+    with pytest.raises(ValueError):
+        validate_feeds([feed])
