@@ -70,10 +70,11 @@ def validate_feeds(feeds: object) -> list[dict]:
         name, kind = feed.get("name"), feed.get("kind")
         if not isinstance(name, str) or not name.strip():
             raise ValueError(f"{where}.name must be a non-empty string")
+        name = name.strip()
         if name in names:
             raise ValueError(f"duplicate feed name: {name!r}")
         names.add(name)
-        if kind not in required_by_kind:
+        if not isinstance(kind, str) or kind not in required_by_kind:
             raise ValueError(f"{where}.kind is unsupported: {kind!r}")
         enabled = feed.get("enabled", True)
         if not isinstance(enabled, bool):
@@ -82,11 +83,13 @@ def validate_feeds(feeds: object) -> list[dict]:
         if enabled and missing:
             raise ValueError(f"{where} ({name}) is missing required fields: {', '.join(missing)}")
         if kind == "cdc-nndss" and enabled:
-            values = [feed.get("label"), *(feed.get("geo") or [])]
+            if not isinstance(feed.get("geo"), list) or not feed["geo"] or not all(
+                isinstance(value, str) and value.strip() for value in feed["geo"]
+            ):
+                raise ValueError(f"{where}.geo must be a non-empty array of non-empty strings")
+            values = [feed.get("label"), *feed["geo"]]
             if any(isinstance(v, str) and "FILL_ME" in v.upper() for v in values):
                 raise ValueError(f"{where} ({name}) still contains FILL_ME placeholders")
-            if not isinstance(feed.get("geo"), list) or not feed["geo"]:
-                raise ValueError(f"{where}.geo must be a non-empty array")
         if kind == "csv" and enabled:
             if feed.get("country_kind", "iso3") not in ("iso3", "iso2", "name"):
                 raise ValueError(f"{where}.country_kind must be iso3, iso2, or name")
@@ -100,7 +103,9 @@ def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEED
     if not isinstance(retries, int) or retries < 0 or retries > 10:
         raise ValueError("retries must be an integer between 0 and 10")
     feeds = validate_feeds(json.loads(feeds_path.read_text()))
-    available = {feed["name"] for feed in feeds}
+    if only is not None and (not isinstance(only, list) or not all(isinstance(item, str) for item in only)):
+        raise ValueError("only must be a list of feed-name strings")
+    available = {feed["name"].strip() for feed in feeds}
     unknown = sorted(set(only or []) - available)
     if unknown:
         raise ValueError(f"unknown feed name(s): {', '.join(unknown)}")
