@@ -179,7 +179,7 @@ class Run:
                 category = "transport"
             elif any(token in lower for token in ("database", "sql", "integrity", "constraint")):
                 category = "database"
-            elif any(token in lower for token in ("unexpected", "column", "parse", "format", "schema", "invalid")):
+            elif any(token in lower for token in ("column", "parse", "format", "schema", "invalid")):
                 category = "schema_or_parse"
             else:
                 category = "processing"
