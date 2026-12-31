@@ -43,9 +43,10 @@ def test_key_lifecycle(client):
     r = client.get("/api/licenses", headers={"X-API-Key": key})
     assert r.status_code == 200 and r.headers["x-ratelimit-limit"] == str(apikeys.TIERS["academic"])
     assert client.get("/api/licenses", headers={"X-API-Key": "gha_bogus"}).status_code == 401
+    # The first authenticated request populated the in-process tier cache.
     with SessionLocal() as db:
         assert apikeys.revoke_key(db, key[:8]) == 1
-    apikeys.clear_cache()
+    # Revocation must invalidate that cache immediately; no manual cache flush.
     assert client.get("/api/licenses", headers={"X-API-Key": key}).status_code == 401
 
 
