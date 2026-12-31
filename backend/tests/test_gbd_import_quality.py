@@ -135,3 +135,41 @@ def test_gbd_import_rejects_age_strata_that_exceed_database_width(tmp_path):
     )
     assert fetched == 1 and parsed == 0 and groups == {}
     assert skipped["invalid_age"] == 1
+
+
+def test_gbd_import_persists_quality_metrics_and_is_idempotent(tmp_path):
+    from sqlalchemy import select
+
+    from app.db import SessionLocal, init_db
+    from app.models import Disease, EtlRun
+    from etl.gbd_import import import_gbd_csv
+    from etl.reference import seed_all
+    import json
+
+    init_db()
+    with SessionLocal() as db:
+        seed_all(db, with_world_bank=False)
+        disease = db.scalar(select(Disease).where(Disease.slug == "measles"))
+        assert disease is not None
+        cause = (disease.gbd_causes or "Measles").split("|")[0]
+    path = _csv_file(tmp_path, [
+        _row(cause_name=cause),
+        _row(cause_name=cause, val="101", lower="90", upper="130"),
+        _row(cause_name=cause, year="2021", val="-2", lower="", upper=""),
+    ])
+    with SessionLocal() as db:
+        first = import_gbd_csv(db, str(path))
+        first_run = db.scalar(select(EtlRun).where(EtlRun.job == "gbd_import").order_by(EtlRun.id.desc()))
+        first_metrics = json.loads(first_run.message)
+        second = import_gbd_csv(db, str(path))
+        second_run = db.scalar(select(EtlRun).where(EtlRun.job == "gbd_import").order_by(EtlRun.id.desc()))
+        second_metrics = json.loads(second_run.message)
+
+    assert first["rows"] == 1 and first["inserted_rows"] == 1
+    assert first["fetched_rows"] == 3 and first["parsed_rows"] == 1
+    assert first_metrics["rejected_rows"] == 2
+    assert first_metrics["inserted_rows"] == 1
+    assert second["rows"] == 1 and second["inserted_rows"] == 0
+    assert second["unchanged_rows"] == 1
+    assert second_metrics["unchanged_rows"] == 1
+    assert second_metrics["updated_rows"] == 0
