@@ -54,6 +54,10 @@ def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
         state: sum(1 for job in jobs if job.get("freshness_state") == state)
         for state in ("fresh", "stale", "failed", "never_succeeded", "unclassified")
     }
+    data_freshness_counts = {
+        state: sum(1 for job in jobs if job.get("data_freshness_state") == state)
+        for state in ("fresh", "stale", "future_dated", "no_observations", "unclassified", "not_applicable")
+    }
     synthetic_sources = db.scalar(select(func.count()).select_from(Source).where(Source.is_synthetic.is_(True))) or 0
     latest_failure = db.scalar(select(EtlRun).where(EtlRun.status == "failed").order_by(EtlRun.id.desc()).limit(1))
     try:
@@ -67,6 +71,7 @@ def operations_summary(lang: str = "en", db: Session = Depends(get_db)):
         "counts": counts,
         "source_jobs": jobs,
         "source_freshness": freshness_counts,
+        "observation_freshness": data_freshness_counts,
         "synthetic_sources": synthetic_sources,
         "latest_failure": ({
             "job": latest_failure.job,
