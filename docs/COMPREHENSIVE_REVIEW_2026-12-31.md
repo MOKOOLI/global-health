@@ -16,6 +16,8 @@ The site and API readiness were previously observed passing through the schedule
 
 ## Additional implementation delivered after the initial review
 
+- Fixed an API-key revocation cache gap: revoking a key now invalidates its cached tier immediately on the current worker; a regression test first warms the cache, revokes the key, then asserts the next request is rejected without a manual cache flush.
+
 - Added strict live-feed manifest validation before any feed dispatch: required fields by feed kind, unique names, supported feed types, boolean enabled flags, NNDSS placeholder rejection when enabled, CSV country-key validation, bounded retry configuration, and validation of requested feed names.
 - Added `python -m etl.run validate-feeds`, which checks the manifest without opening a database connection.
 - Added this preflight to Backend CI and documented it in the README.
