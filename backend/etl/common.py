@@ -152,6 +152,8 @@ class Run:
             "unchanged_rows": 0,
             "attempts": 1,
             "source_observed_at": None,
+            "duration_ms": None,
+            "error_type": None,
         }
         self._started = 0.0
 
