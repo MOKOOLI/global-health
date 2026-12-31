@@ -72,6 +72,7 @@ def validate_feeds(feeds: object) -> list[dict]:
             raise ValueError(f"{where}.name must be a non-empty string")
         name = name.strip()
         feed = dict(feed)  # validation must not mutate the caller's parsed manifest
+        feed["name"] = name
         if name in names:
             raise ValueError(f"duplicate feed name: {name!r}")
         names.add(name)
