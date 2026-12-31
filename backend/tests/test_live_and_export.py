@@ -313,7 +313,7 @@ def test_observation_upsert_deduplicates_repeated_provider_keys_last_value_wins(
         db.delete(source)
         db.commit()
     assert accepted == 1
-    assert metrics == {"inserted_rows": 1, "updated_rows": 0, "duplicate_rows": 1}
+    assert metrics == {"inserted_rows": 1, "updated_rows": 0, "unchanged_rows": 0, "duplicate_rows": 1}
     assert value == 12.0
 
 
@@ -340,7 +340,7 @@ def test_observation_upsert_reports_update_on_existing_key():
         db.delete(source)
         db.commit()
     assert accepted == 1
-    assert metrics == {"inserted_rows": 0, "updated_rows": 1, "duplicate_rows": 1}
+    assert metrics == {"inserted_rows": 0, "updated_rows": 1, "unchanged_rows": 0, "duplicate_rows": 1}
     assert value == 9.0
 
 
