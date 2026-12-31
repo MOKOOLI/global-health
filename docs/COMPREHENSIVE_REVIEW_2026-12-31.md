@@ -14,6 +14,13 @@ The site and API readiness were previously observed passing through the schedule
 - Added CI concurrency grouping and cancellation of superseded runs to avoid unnecessary duplicate CI consumption.
 - No production deployment, database mutation, PR merge, secret change, paid service, or external transaction was performed.
 
+## Additional implementation delivered after the initial review
+
+- Added strict live-feed manifest validation before any feed dispatch: required fields by feed kind, unique names, supported feed types, boolean enabled flags, NNDSS placeholder rejection when enabled, CSV country-key validation, bounded retry configuration, and validation of requested feed names.
+- Added `python -m etl.run validate-feeds`, which checks the manifest without opening a database connection.
+- Added this preflight to Backend CI and documented it in the README.
+- Added regression tests for duplicate names, enabled NNDSS placeholders, disabled NNDSS templates, unsupported feed kinds, invalid country-key types, and non-boolean enabled flags.
+
 ## Findings and required work
 
 ### 1. Data infrastructure and schema evolution
