@@ -65,3 +65,21 @@ def test_export_rejects_string_license_input_and_invalid_format_type():
         create_export_manifest(export_id="export-x",organization_id="org-1",publication=pub(),format="json",created_at="2027-01-02T10:00:00Z",content=b"{}",license_statuses="verified")
     with pytest.raises(ValueError,match="format"):
         create_export_manifest(export_id="export-y",organization_id="org-1",publication=pub(),format=[],created_at="2027-01-02T10:00:00Z",content=b"{}",license_statuses=("verified",))
+
+
+def test_event_chain_rejects_state_discontinuity_and_events_after_withdrawal():
+    first=create_publication_event(event_id="evt-publish",organization_id="org-1",publication_id="pub-1",action=PublicationAction.PUBLISH,from_state=ReportState.DRAFT,to_state=ReportState.PUBLISHED,reason_code="initial",actor_id="publisher-1",occurred_at="2027-01-01T10:00:00Z")
+    corrected=create_publication_event(event_id="evt-correct",organization_id="org-1",publication_id="pub-1",action=PublicationAction.CORRECT,from_state=ReportState.PUBLISHED,to_state=ReportState.CORRECTED,reason_code="methodology_error",actor_id="editor-1",occurred_at="2027-01-02T10:00:00Z",previous_event_sha256=first.event_sha256)
+    stale_state=create_publication_event(event_id="evt-stale",organization_id="org-1",publication_id="pub-1",action=PublicationAction.CORRECT,from_state=ReportState.PUBLISHED,to_state=ReportState.CORRECTED,reason_code="data_quality_issue",actor_id="editor-2",occurred_at="2027-01-03T10:00:00Z",previous_event_sha256=corrected.event_sha256)
+    assert not verify_publication_event_chain((first,corrected,stale_state))
+
+    withdrawn=create_publication_event(event_id="evt-withdraw",organization_id="org-1",publication_id="pub-1",action=PublicationAction.WITHDRAW,from_state=ReportState.PUBLISHED,to_state=ReportState.WITHDRAWN,reason_code="license_revoked",actor_id="publisher-1",occurred_at="2027-01-02T10:00:00Z",previous_event_sha256=first.event_sha256)
+    after_withdrawal=create_publication_event(event_id="evt-after-withdraw",organization_id="org-1",publication_id="pub-1",action=PublicationAction.CORRECT,from_state=ReportState.CORRECTED,to_state=ReportState.CORRECTED,reason_code="editorial_clarification",actor_id="editor-1",occurred_at="2027-01-03T10:00:00Z",previous_event_sha256=withdrawn.event_sha256)
+    assert not verify_publication_event_chain((first,withdrawn,after_withdrawal))
+
+
+def test_event_chain_rejects_non_initial_start_and_malformed_head():
+    correction=create_publication_event(event_id="evt-orphan",organization_id="org-1",publication_id="pub-1",action=PublicationAction.CORRECT,from_state=ReportState.PUBLISHED,to_state=ReportState.CORRECTED,reason_code="methodology_error",actor_id="editor-1",occurred_at="2027-01-02T10:00:00Z")
+    assert not verify_publication_event_chain((correction,))
+    first=create_publication_event(event_id="evt-root",organization_id="org-1",publication_id="pub-1",action=PublicationAction.PUBLISH,from_state=ReportState.DRAFT,to_state=ReportState.PUBLISHED,reason_code="initial",actor_id="publisher-1",occurred_at="2027-01-01T10:00:00Z")
+    assert not verify_publication_event_chain((first,),expected_head="not-a-digest")
