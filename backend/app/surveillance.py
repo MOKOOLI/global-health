@@ -345,11 +345,9 @@ def quality_backtest(loaded: Loaded, step: int = 4) -> dict:
                 elif assessment.phase == "watch":
                     excluded_watch += 1
 
-        raw = O.global_pattern(
-            [dict(iso3=r["iso3"], region=r["who_region"], phase=r["phase"],
-                  trend=r["trend"], intro=r["intro"]) for r in raw_rows],
-            len(raw_rows),
-        )
+        # Use the same reporting denominator and no-data handling on both sides;
+        # the only difference between the two patterns is the quality eligibility gate.
+        raw = pattern(raw_rows)
         gated = pattern(gated_rows)
         raw_levels[raw["level"]] = raw_levels.get(raw["level"], 0) + 1
         gated_levels[gated["level"]] = gated_levels.get(gated["level"], 0) + 1
