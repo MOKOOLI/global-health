@@ -159,6 +159,9 @@ def replay(slug: str, db: Session = Depends(get_db)):
     return dict(disease=slug, timeline=SV.replay(L))
 
 
+_QUALITY_AUDIT: dict[tuple, dict] = {}
+
+
 @router.get("/{slug}/quality-backtest")
 def quality_backtest(slug: str, step: int = 4, db: Session = Depends(get_db)):
     """Historical sensitivity audit of surveillance patterns before/after quality gating.
@@ -167,7 +170,19 @@ def quality_backtest(slug: str, step: int = 4, db: Session = Depends(get_db)):
     """
     L = _loaded(db, slug)
     step = min(max(step, 1), 52)
-    return dict(disease=slug, **SV.quality_backtest(L, step=step))
+    key = (slug, step, _data_sig(db))
+    hit = _QUALITY_AUDIT.get(key)
+    if hit is not None:
+        return hit
+    with _BOARD_LOCK:
+        hit = _QUALITY_AUDIT.get(key)
+        if hit is not None:
+            return hit
+        result = dict(disease=slug, **SV.quality_backtest(L, step=step))
+        if len(_QUALITY_AUDIT) > 8:
+            _QUALITY_AUDIT.clear()
+        _QUALITY_AUDIT[key] = result
+        return result
 
 
 _FRAMES: dict[tuple, dict] = {}
