@@ -1040,3 +1040,10 @@ html[data-theme="dark"] .signal-quality-tag.is-excluded { color:#f0c875; backgro
 .audit-metrics b { font-size:1.1rem; font-variant-numeric:tabular-nums; }
 .audit-metrics small { color:var(--muted); font-size:.72rem; line-height:1.5; }
 @media(max-width:640px) { .audit-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.audit-timeline-title { margin:16px 0 8px; font-size:.82rem; }
+.audit-timeline { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.audit-timeline span { display:grid; gap:5px; padding:9px 10px; border-radius:8px; background:var(--bg); min-width:0; }
+.audit-timeline time { color:var(--muted); font-size:.68rem; font-variant-numeric:tabular-nums; }
+.audit-timeline b { font-size:.72rem; line-height:1.5; overflow-wrap:anywhere; }
+@media(max-width:640px) { .audit-timeline { grid-template-columns:repeat(2,minmax(0,1fr)); } }
