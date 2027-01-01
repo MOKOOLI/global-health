@@ -53,6 +53,10 @@ def test_status_flags_outbreak_countries(client):
     r = client.get("/api/surveillance/mpox/status").json()
     ph = {x["iso3"]: x["phase"] for x in r["rows"]}
     assert ph["BRA"] in ("epidemic", "watch") and ph["FRA"] not in ("epidemic",)
+    bra = next(x for x in r["rows"] if x["iso3"] == "BRA")
+    assert bra["signal_eligible"] is True
+    assert bra["signal_quality"]["reason"] is None
+    assert bra["signal_quality"]["observed_weeks"] >= 8
     assert r["pattern"]["level"] != "none"
     assert r["weeks_behind_today"] > 0  # fixture data is old: UI must warn
 
