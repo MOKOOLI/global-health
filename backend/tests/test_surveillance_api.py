@@ -53,6 +53,10 @@ def test_status_flags_outbreak_countries(client):
     r = client.get("/api/surveillance/mpox/status").json()
     ph = {x["iso3"]: x["phase"] for x in r["rows"]}
     assert ph["BRA"] in ("epidemic", "watch") and ph["FRA"] not in ("epidemic",)
+    bra = next(x for x in r["rows"] if x["iso3"] == "BRA")
+    assert bra["signal_eligible"] is True
+    assert bra["signal_quality"]["reason"] is None
+    assert bra["signal_quality"]["observed_weeks"] >= 8
     assert r["pattern"]["level"] != "none"
     assert r["weeks_behind_today"] > 0  # fixture data is old: UI must warn
 
@@ -214,3 +218,40 @@ def test_board_cache_signature_tracks_source_provenance(client):
         restored = R._data_sig(db)
     assert before != after
     assert restored == before
+
+
+def test_signal_quality_boundary_and_available_window_semantics():
+    # 14/20 is exactly 70%; 13/20 is below the coverage threshold.
+    exact_threshold = SV.signal_quality(np.asarray([1.0] * 14 + [np.nan] * 6), window=20)
+    below_threshold = SV.signal_quality(np.asarray([1.0] * 13 + [np.nan] * 7), window=20)
+    assert exact_threshold["eligible"] is True
+    assert exact_threshold["coverage"] == 0.7
+    assert below_threshold["eligible"] is False
+    assert below_threshold["reason"] == "coverage_below_70_percent"
+
+    # Before a full 26-week history exists, coverage uses the available trailing history.
+    short_history = SV.signal_quality(np.asarray([1.0] * 8))
+    assert short_history["eligible"] is True
+    assert short_history["window_weeks"] == 8
+    assert short_history["coverage"] == 1.0
+
+
+def test_signal_quality_handles_empty_nan_and_infinite_values():
+    empty = SV.signal_quality(np.asarray([], dtype=float))
+    all_missing = SV.signal_quality(np.asarray([np.nan] * 26))
+    non_finite = SV.signal_quality(np.asarray([1.0] * 7 + [np.inf]))
+    assert empty["eligible"] is False and empty["coverage"] == 0.0
+    assert all_missing["reason"] == "fewer_than_8_observed_weeks"
+    assert non_finite["observed_weeks"] == 7
+    assert non_finite["eligible"] is False
+
+
+@pytest.mark.parametrize("window", [0, -1])
+def test_signal_quality_rejects_non_positive_window(window):
+    with pytest.raises(ValueError, match="positive integer"):
+        SV.signal_quality(np.asarray([1.0] * 8), window=window)
+
+
+def test_signal_quality_rejects_non_vector_input():
+    with pytest.raises(ValueError, match="one-dimensional"):
+        SV.signal_quality(np.ones((2, 8)))

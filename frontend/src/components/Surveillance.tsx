@@ -112,14 +112,14 @@ export default function Surveillance() {
           {iso && series.data && (
             <>
               <h3>{series.data.name} <span className="muted small">{series.data.source.name}</span></h3>
-              <p><b>{phaseName(series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
+              <p><b>{phaseName(st?.rows.find((r) => r.iso3 === iso)?.signal_eligible === false ? "no_data" : series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
               {st?.rows.find((r) => r.iso3 === iso) && (() => {
                 const q = st.rows.find((r) => r.iso3 === iso)!.signal_quality;
                 const eligible = q.eligible;
                 return <div className={`signal-quality ${eligible ? "is-eligible" : "is-excluded"}`} role="status">
                   <strong>{T.quality}: {eligible ? T.eligible : q.status === "synthetic" ? T.synthetic : T.insufficient}</strong>
                   <span>{T.coverage}: {num(q.coverage * 100, 0)}% · {T.observedWeeks}: {num(q.observed_weeks, 0)}/{num(q.window_weeks, 0)}</span>
-                  {!eligible && <small>{T.excludedNote}</small>}
+                  {!eligible && <small>{q.reason === "synthetic_source" ? T.syntheticReason : q.reason === "fewer_than_8_observed_weeks" ? T.weeksReason : q.reason === "coverage_below_70_percent" ? T.coverageReason : T.excludedNote}</small>}
                 </div>;
               })()}
               <SurvChart points={series.data.points} upto={series.data.as_of} forecast={series.data.forecast}
@@ -151,7 +151,7 @@ export default function Surveillance() {
                 {st.rows.filter((r) => r.phase !== "no_data" || r.intro).slice(0, 60).map((r) => (
                   <tr key={r.iso3} onClick={() => setIso(r.iso3)} className={r.iso3 === iso ? "sel" : ""}>
                     <td><button className="linklike" onClick={() => setIso(r.iso3)}>{r.name}</button>{r.intro ? ` · ${T.intro}` : ""}</td>
-                    <td><i className="dot" style={{ background: PHASE_COLOR[r.stale ? "no_data" : r.phase] }} />{r.stale ? phaseName("no_data") : phaseName(r.phase)}</td>
+                    <td><i className="dot" style={{ background: PHASE_COLOR[r.stale || !r.signal_eligible ? "no_data" : r.phase] }} />{r.stale || !r.signal_eligible ? phaseName("no_data") : phaseName(r.phase)}</td>
                     <td><span className={`signal-quality-tag ${r.signal_eligible ? "is-eligible" : "is-excluded"}`}>
                       {r.signal_eligible ? T.eligible : r.signal_quality.status === "synthetic" ? T.synthetic : T.insufficient}
                     </span></td>
