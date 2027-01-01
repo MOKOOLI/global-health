@@ -32,7 +32,7 @@ def evidence(**overrides):
     values = dict(
         evidence_id="evidence-1", source_code="provider-1", dataset_version="v2027-01",
         evidence_kind="reported", license_status="verified", observed_weeks=20,
-        coverage_fraction=0.80, window_weeks=26, synthetic=False, imputed_weeks=0,
+        coverage_fraction=0.80, window_weeks=26, surveillance_series=True, synthetic=False, imputed_weeks=0,
         description="Reported weekly surveillance observations.",
     )
     values.update(overrides)
@@ -173,3 +173,19 @@ def test_modelled_evidence_and_uncertainty_disclosure_are_explicit():
         result(job, evidence=(modelled,), uncertainty_disclosure=""), job,
     )
     assert report.status == GateStatus.BLOCKED
+
+
+
+def test_surveillance_requires_exact_26_week_window_and_observed_coverage():
+    job = completed_job()
+    wrong_window = evidence(window_weeks=52)
+    report = validate_research_result(result(job, evidence=(wrong_window,)), job)
+    assert "invalid_surveillance_window" in {issue.code for issue in report.issues}
+
+
+def test_non_surveillance_evidence_is_not_misclassified_by_surveillance_threshold():
+    job = completed_job()
+    non_surveillance = evidence(surveillance_series=False, observed_weeks=1,
+                                 coverage_fraction=0.1, window_weeks=1)
+    report = validate_research_result(result(job, evidence=(non_surveillance,)), job)
+    assert report.status == GateStatus.ACCEPTED
