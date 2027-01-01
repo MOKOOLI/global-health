@@ -21,6 +21,7 @@ CONTRACTS: dict[str, dict[str, Any]] = {
         ],
         "known_limits": [
             "A successful parse does not verify the indicator's epidemiological suitability",
+            "No clinical validation is performed; indicator output must not be used as a standalone clinical decision rule",
             "Indicator definitions and historical revisions remain provider-controlled",
         ],
     },
