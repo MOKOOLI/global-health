@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app import apikeys  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
-from app.main import app, limiter  # noqa: E402
+from app.main import app, limiter, usage_meter  # noqa: E402
 
 
 def test_limiter_window():
@@ -24,6 +24,7 @@ def test_limiter_window():
 def client():
     init_db()
     limiter.hits.clear()
+    usage_meter.clear()
     apikeys.clear_cache()
     with TestClient(app) as c:
         yield c
@@ -105,3 +106,48 @@ def test_public_plans_endpoint_is_read_only_and_bilingual(client):
     assert {plan["id"] for plan in payload["plans"]} == set(apikeys.TIERS)
     assert all(plan["label"]["en"] and plan["label"]["fa"] for plan in payload["plans"])
     assert all(plan["capabilities"] == ["public_read_api"] for plan in payload["plans"])
+
+
+def test_usage_meter_records_aggregate_route_and_status_without_identity():
+    from app.usage import UsageMeter
+
+    now = [6000.0]
+    meter = UsageMeter(retention_minutes=2, max_routes=2, clock=lambda: now[0])
+    meter.record("academic", "GET", "/api/countries/{iso3}", 200)
+    meter.record("academic", "GET", "/api/countries/{iso3}", 429)
+    meter.record("invalid_key", "GET", "unmatched", 401)
+    snapshot = meter.snapshot()
+
+    assert snapshot["total_requests"] == 3
+    assert snapshot["billing_evidence"] is False
+    assert snapshot["storage"] == "process_memory_only"
+    assert snapshot["by_tier"]["academic"]["success"] == 1
+    assert snapshot["by_tier"]["academic"]["rate_limited"] == 1
+    assert snapshot["by_tier"]["invalid_key"]["client_errors"] == 1
+    assert "/api/countries/{iso3}" in snapshot["by_route_template"]
+    assert "key" not in str(snapshot).lower()
+    assert "ip" not in str(snapshot).lower()
+
+
+def test_usage_meter_expires_old_buckets_and_bounds_route_cardinality():
+    from app.usage import UsageMeter
+
+    now = [6000.0]
+    meter = UsageMeter(retention_minutes=1, max_routes=1, clock=lambda: now[0])
+    meter.record("free", "GET", "/api/first", 200)
+    meter.record("free", "GET", "/api/second", 500)
+    assert meter.snapshot()["total_requests"] == 2
+    assert meter.snapshot()["by_route_template"]["other"] == 1
+
+    now[0] += 61
+    assert meter.snapshot()["total_requests"] == 0
+
+
+def test_api_middleware_records_usage_without_exposing_metering_endpoint(client):
+    response = client.get("/api/plans")
+    assert response.status_code == 200
+    snapshot = usage_meter.snapshot()
+    assert snapshot["total_requests"] == 1
+    assert snapshot["by_tier"]["anonymous"]["success"] == 1
+    assert "/api/plans" in snapshot["by_route_template"]
+    assert client.get("/api/usage").status_code == 404
