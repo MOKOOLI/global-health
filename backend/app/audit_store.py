@@ -9,8 +9,6 @@ role where the deployment's privilege model permits it.
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -153,7 +151,7 @@ def verify_persisted_chain(db: Session, organization_id: str) -> bool:
     ).order_by(AuditLogEvent.sequence.asc())
     rows = db.scalars(events_query).all()
     if head is None:
-        return not rows
+        return False
     if head.last_sequence != len(rows):
         return False
     if any(row.sequence != index for index, row in enumerate(rows, start=1)):
