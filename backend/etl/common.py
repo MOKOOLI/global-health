@@ -34,7 +34,12 @@ def safe_diagnostic(value: object, limit: int = 1200) -> str:
 
     message = re.sub(r"https?://[^\\s\\\"'<>]+", redact_url, message, flags=re.IGNORECASE)
     message = re.sub(
-        r"(?i)\\b(api[_-]?key|access[_-]?token|token|password|passwd|secret|authorization)\\s*([=:]\\s*)[^\\s&,;]+",
+        r"(?i)(authorization\\s*[:=]\\s*)(?:bearer\\s+)?[^\\s,;]+",
+        lambda m: f"{m.group(1)}[REDACTED]",
+        message,
+    )
+    message = re.sub(
+        r"(?i)\\b(api[_-]?key|access[_-]?token|token|password|passwd|secret)\\s*([=:]\\s*)[^\\s&,;]+",
         lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]",
         message,
     )
