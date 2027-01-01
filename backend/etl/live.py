@@ -15,7 +15,7 @@ from pathlib import Path
 
 from sqlalchemy.orm import Session
 
-from etl.common import Run
+from etl.common import Run, safe_diagnostic
 
 FEEDS = Path(__file__).with_name("live_feeds.json")
 
@@ -173,7 +173,7 @@ def run_live(db: Session, only: list[str] | None = None, feeds_path: Path = FEED
                 break
             except Exception as e:  # noqa: BLE001 - isolate every feed
                 db.rollback()
-                last_err = f"{type(e).__name__}: {e}"
+                last_err = safe_diagnostic(f"{type(e).__name__}: {e}")
                 if attempt < retries:
                     time.sleep(2 * (attempt + 1))
         else:
