@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Full backup/restore verification against two disposable CI PostgreSQL databases.
 set -Eeuo pipefail
-: "\${SOURCE_DATABASE_URL:?set disposable SOURCE_DATABASE_URL}"
-: "\${RESTORE_DATABASE_URL:?set disposable RESTORE_DATABASE_URL}"
-: "\${RESTORE_CONFIRM_DATABASE:?set exact restore database name}"
+: "${SOURCE_DATABASE_URL:?set disposable SOURCE_DATABASE_URL}"
+: "${RESTORE_DATABASE_URL:?set disposable RESTORE_DATABASE_URL}"
+: "${RESTORE_CONFIRM_DATABASE:?set exact restore database name}"
 [[ "$RESTORE_CONFIRM_DATABASE" == "gh_restore" ]] || {
   echo "CI drill only permits the disposable gh_restore database" >&2
   exit 20
