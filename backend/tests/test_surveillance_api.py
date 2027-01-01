@@ -178,3 +178,21 @@ def test_real_provider_is_preferred_over_newer_synthetic_series(client):
         loaded = SV.load_disease(db, disease)
         assert loaded is not None
         assert loaded.series["BRA"].source_code == "TEST"
+
+
+def test_historical_replay_and_frames_exclude_synthetic_sources(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        source = db.query(Source).filter_by(code="TEST").one()
+        source.is_synthetic = True
+        db.commit()
+        loaded = SV.load_disease(db, disease)
+        assert loaded is not None
+        timeline = SV.replay(loaded)
+        replay_frames = SV.frames(loaded, step=1)
+        source.is_synthetic = False
+        db.commit()
+    assert timeline[-1]["n_epidemic"] == 0
+    assert timeline[-1]["n_reporting"] == 0
+    assert all(code == 0 for frame in replay_frames["codes"] for code in frame)
+    assert all(level["level"] == "none" for level in replay_frames["levels"])
