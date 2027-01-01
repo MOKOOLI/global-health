@@ -62,8 +62,10 @@ def build_event(
     }.items():
         if not _valid_token(value):
             raise ValueError(f"invalid {name}")
-    if outcome not in _ALLOWED_OUTCOMES:
+    if not isinstance(outcome, str) or outcome not in _ALLOWED_OUTCOMES:
         raise ValueError("invalid outcome")
+    if not isinstance(occurred_at, datetime):
+        raise ValueError("occurred_at must be a datetime")
     if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
         raise ValueError("occurred_at must be timezone-aware")
     if not isinstance(previous_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", previous_hash):
