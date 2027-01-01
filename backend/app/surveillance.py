@@ -269,6 +269,112 @@ def replay(loaded: Loaded) -> list[dict]:
     return out
 
 
+def quality_backtest(loaded: Loaded, step: int = 4) -> dict:
+    """Compare historical signal patterns before/after data-quality gating.
+
+    This is a sensitivity audit, not a false-positive estimate: there is no independent
+    outbreak ground truth in these surveillance feeds. Every assessment is causal and
+    uses only observations available on its historical week.
+    """
+    if isinstance(step, bool) or not isinstance(step, (int, np.integer)) or step < 1:
+        raise ValueError("step must be a positive integer")
+
+    all_dates = sorted({d for sd in loaded.series.values() for d in sd.dates})
+    index = {iso: {d: i for i, d in enumerate(sd.dates)}
+             for iso, sd in loaded.series.items()}
+    reason_totals = {
+        "synthetic_source": 0,
+        "fewer_than_8_observed_weeks": 0,
+        "coverage_below_70_percent": 0,
+    }
+    totals = {
+        "weeks_evaluated": len(all_dates),
+        "country_weeks": 0,
+        "eligible_country_weeks": 0,
+        "excluded_country_weeks": 0,
+        "excluded_epidemic_signals": 0,
+        "excluded_watch_signals": 0,
+        "weeks_with_pattern_change": 0,
+    }
+    raw_levels: dict[str, int] = {}
+    gated_levels: dict[str, int] = {}
+    timeline = []
+
+    for week_index, d in enumerate(all_dates):
+        raw_rows, gated_rows = [], []
+        excluded_by_reason = {key: 0 for key in reason_totals}
+        excluded_epidemic = excluded_watch = 0
+        for iso, sd in loaded.series.items():
+            i = index[iso].get(d)
+            if i is None:
+                continue
+            assessment = assess(loaded, sd, i)
+            quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+            row = dict(
+                iso3=iso, who_region=sd.who_region, phase=assessment.phase,
+                trend=assessment.trend, stale=False, intro=introduced(loaded, sd, d),
+            )
+            raw_rows.append(row)
+            totals["country_weeks"] += 1
+            if quality["eligible"]:
+                gated_rows.append({**row, "signal_eligible": True})
+                totals["eligible_country_weeks"] += 1
+            else:
+                totals["excluded_country_weeks"] += 1
+                reason = quality["reason"]
+                if reason in excluded_by_reason:
+                    excluded_by_reason[reason] += 1
+                    reason_totals[reason] += 1
+                if assessment.phase == "epidemic":
+                    excluded_epidemic += 1
+                elif assessment.phase == "watch":
+                    excluded_watch += 1
+
+        raw = O.global_pattern(
+            [dict(iso3=r["iso3"], region=r["who_region"], phase=r["phase"],
+                  trend=r["trend"], intro=r["intro"]) for r in raw_rows],
+            len(raw_rows),
+        )
+        gated = pattern(gated_rows)
+        raw_levels[raw["level"]] = raw_levels.get(raw["level"], 0) + 1
+        gated_levels[gated["level"]] = gated_levels.get(gated["level"], 0) + 1
+        changed = raw["level"] != gated["level"]
+        if changed:
+            totals["weeks_with_pattern_change"] += 1
+        totals["excluded_epidemic_signals"] += excluded_epidemic
+        totals["excluded_watch_signals"] += excluded_watch
+
+        if week_index % step == 0 or week_index == len(all_dates) - 1:
+            timeline.append(dict(
+                week_start=d.isoformat(),
+                reporting=len(raw_rows),
+                eligible=len(gated_rows),
+                excluded=len(raw_rows) - len(gated_rows),
+                excluded_by_reason=excluded_by_reason,
+                excluded_epidemic_signals=excluded_epidemic,
+                excluded_watch_signals=excluded_watch,
+                raw_pattern=raw["level"],
+                quality_gated_pattern=gated["level"],
+                pattern_changed=changed,
+            ))
+
+    totals["eligibility_rate"] = (
+        round(totals["eligible_country_weeks"] / totals["country_weeks"], 4)
+        if totals["country_weeks"] else 0.0
+    )
+    return dict(
+        method="causal_historical_quality_sensitivity",
+        interpretation="Pattern changes measure sensitivity to quality gating, not false positives or validated outbreak accuracy.",
+        thresholds=dict(window_weeks=26, minimum_observed_weeks=8, minimum_coverage=0.70,
+                        synthetic_sources_eligible=False),
+        summary=totals,
+        exclusion_reasons=reason_totals,
+        raw_pattern_weeks=raw_levels,
+        quality_gated_pattern_weeks=gated_levels,
+        timeline=timeline,
+    )
+
+
 # ------------------------------------------------------------------------------- findings
 def _pct_week(r: float) -> float:
     return (math.exp(r) - 1.0) * 100.0
