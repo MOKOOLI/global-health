@@ -604,3 +604,33 @@ def test_annual_remote_loader_rejects_http_error_before_creating_source(monkeypa
                 year_col="year", value_col="value",
             )
         assert db.scalar(select(Source).where(Source.code == "ANNUAL_HTTP_FAILURE_TEST")) is None
+
+
+
+@pytest.mark.parametrize("diagnostic,expected_fragments", [
+    ("GET https://user:pass@provider.example/data?api_key=abc123 failed", ["https://provider.example/data?[REDACTED]", "api_key=abc123"]),
+    ("request failed token=supersecret password:letmein", ["token=[REDACTED]", "password:[REDACTED]"]),
+    ("Authorization: Bearer abc.def.ghi", ["Bearer [REDACTED]"]),
+])
+def test_safe_diagnostic_redacts_credentials_and_secrets(diagnostic, expected_fragments):
+    from etl.common import safe_diagnostic
+
+    result = safe_diagnostic(diagnostic)
+    assert "supersecret" not in result
+    assert "letmein" not in result
+    assert "abc123" not in result
+    assert "user:pass@" not in result
+    assert all(fragment in result for fragment in expected_fragments)
+
+
+def test_failed_live_feed_report_does_not_expose_url_credentials_or_query(tmp_path, monkeypatch):
+    manifest = tmp_path / "private.json"
+    manifest.write_text(json.dumps([{"name": "private", "kind": "who-gho"}]))
+    monkeypatch.setattr(live, "_dispatch", lambda db, feed: (_ for _ in ()).throw(
+        RuntimeError("GET https://user:pass@provider.example/feed?token=topsecret failed")
+    ))
+    with SessionLocal() as db:
+        report = live.run_live(db, feeds_path=manifest, retries=0)
+    diagnostic = report["private"]["error"]
+    assert "topsecret" not in diagnostic and "user:pass@" not in diagnostic
+    assert "[REDACTED]" in diagnostic
