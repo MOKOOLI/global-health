@@ -114,7 +114,7 @@ def test_parse_delphi_rejects_error_payload():
 
 
 def test_signal_quality_excludes_synthetic_sources():
-    quality = S.signal_quality(np.asarray([10.0] * 26), source_synthetic=True)
+    quality = SV.signal_quality(np.asarray([10.0] * 26), source_synthetic=True)
     assert quality["eligible"] is False
     assert quality["status"] == "synthetic"
     assert quality["reason"] == "synthetic_source"
@@ -122,16 +122,16 @@ def test_signal_quality_excludes_synthetic_sources():
 
 def test_signal_quality_requires_eight_observations_and_seventy_percent_coverage():
     sparse = np.asarray([10.0, np.nan, np.nan, 10.0, np.nan, 10.0, np.nan, 10.0, np.nan, 10.0])
-    q_sparse = S.signal_quality(sparse)
+    q_sparse = SV.signal_quality(sparse)
     assert q_sparse["eligible"] is False
     assert q_sparse["reason"] == "fewer_than_8_observed_weeks"
 
     low_coverage = np.asarray([10.0] * 8 + [np.nan] * 4)
-    q_low = S.signal_quality(low_coverage)
+    q_low = SV.signal_quality(low_coverage)
     assert q_low["eligible"] is False
     assert q_low["reason"] == "coverage_below_70_percent"
 
-    complete = S.signal_quality(np.asarray([10.0] * 26))
+    complete = SV.signal_quality(np.asarray([10.0] * 26))
     assert complete["eligible"] is True
     assert complete["coverage"] == 1.0
 
