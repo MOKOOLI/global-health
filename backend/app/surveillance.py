@@ -188,8 +188,7 @@ def signal_quality(values: np.ndarray, source_synthetic: bool = False, window: i
     Synthetic/demo sources are always excluded. Real feeds need at least 8 observed weeks
     and >=70% coverage in the available trailing window; missing weeks are never imputed.
     """
-    window = int(window)
-    if window < 1:
+    if isinstance(window, bool) or not isinstance(window, (int, np.integer)) or window < 1:
         raise ValueError("window must be a positive integer")
     series = np.asarray(values, dtype=float)
     if series.ndim != 1:
@@ -484,6 +483,7 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
     if i < 0:
         return None
     a = assess(loaded, sd, i)
+    quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
     fc = O.forecast(sd.dates[: i + 1], sd.y[: i + 1]) if with_forecast else None
     pts = []
     for k, d in enumerate(sd.dates):
@@ -497,9 +497,11 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
         iso3=iso3, name=(sd.name_fa or sd.name_en) if lang == "fa" else sd.name_en, metric=sd.metric, unit=sd.unit,
         source=dict(code=sd.source_code, name=sd.source_name), note=sd.note, as_of_index=i,
         as_of=sd.dates[i].isoformat(),
-        assessment=dict(phase=a.phase, trend=a.trend, ratio=a.ratio, score=a.score, growth=a.growth,
+        assessment=dict(phase=a.phase, signal_phase=a.phase if quality["eligible"] else "no_data",
+                        trend=a.trend, ratio=a.ratio, score=a.score, growth=a.growth,
                         r_estimate=a.r_estimate, baseline_method=a.baseline_method,
                         exceedances_last3=a.exceedances_last3, presence_52w=a.presence_52w),
+        signal_quality=quality, signal_eligible=quality["eligible"],
         points=pts, forecast=fc, findings=series_findings(loaded, sd, i, fc, newest),
     )
 
