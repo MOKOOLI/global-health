@@ -59,12 +59,16 @@ def test_snapshot_rejects_bad_hashes_duplicate_records_and_license_gaps():
         _snapshot(license_statuses={"WHO_GHO": "approved", "OWID": "verified"})
 
 
-def test_snapshot_validator_detects_tampered_structural_metadata():
+def test_snapshot_validator_detects_tampered_manifest_and_structural_metadata():
     snapshot = _snapshot()
-    with pytest.raises(ValueError, match="non-empty"):
-        validate_dataset_snapshot(replace(snapshot, records_sha256="e" * 64))
+    with pytest.raises(ValueError, match="manifest mismatch"):
+        validate_dataset_snapshot(replace(snapshot, records_sha256=H4))
+    with pytest.raises(ValueError, match="manifest mismatch"):
+        validate_dataset_snapshot(replace(snapshot, record_count=3))
     with pytest.raises(ValueError, match="record_count"):
         validate_dataset_snapshot(replace(snapshot, record_count=-1))
+    with pytest.raises(ValueError, match="manifest mismatch"):
+        validate_dataset_snapshot(replace(snapshot, organization_id="org-other"))
 
 
 def test_analysis_provenance_binds_exact_snapshot_method_code_parameters_and_output():
