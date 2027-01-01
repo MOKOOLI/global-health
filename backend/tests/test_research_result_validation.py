@@ -85,7 +85,8 @@ def test_result_cannot_be_rebound_to_other_execution(field):
     original = result(job)
     value = getattr(original, field)
     changed = ("org-other" if field == "organization_id" else
-               "job-other" if field == "job_id" else H2)
+               "job-other" if field == "job_id" else
+               (H1 if value != H1 else H2))
     report = validate_research_result(replace(original, **{field: changed}), job)
     assert report.status == GateStatus.BLOCKED
     assert any(issue.code == "provenance_mismatch" for issue in report.issues)
