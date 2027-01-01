@@ -159,6 +159,17 @@ def replay(slug: str, db: Session = Depends(get_db)):
     return dict(disease=slug, timeline=SV.replay(L))
 
 
+@router.get("/{slug}/quality-backtest")
+def quality_backtest(slug: str, step: int = 4, db: Session = Depends(get_db)):
+    """Historical sensitivity audit of surveillance patterns before/after quality gating.
+
+    Changes are not false-positive counts: independent outbreak ground truth is not available.
+    """
+    L = _loaded(db, slug)
+    step = min(max(step, 1), 52)
+    return dict(disease=slug, **SV.quality_backtest(L, step=step))
+
+
 _FRAMES: dict[tuple, dict] = {}
 
 
