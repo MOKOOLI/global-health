@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
+from urllib.parse import urlsplit
 from enum import Enum
 import hashlib
 import json
@@ -67,8 +68,11 @@ def validate_source_reference(source: SourceReference) -> None:
     _required(source.retrieved_at, "retrieved_at", 40)
     _required(source.url, "url", 1000)
     _required(source.license_status, "license_status", 80)
-    if not source.url.startswith("https://"):
-        raise ValueError("source URL must use HTTPS")
+    parsed_url = urlsplit(source.url)
+    if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
+        raise ValueError("source URL must be a credential-free HTTPS URL")
+    if source.license_status not in {"verified", "unverified", "restricted", "unknown"}:
+        raise ValueError("invalid license status")
     try:
         stamp = datetime.fromisoformat(source.retrieved_at.replace("Z", "+00:00"))
     except ValueError as exc:
@@ -84,6 +88,7 @@ def validate_artifact(artifact: ResearchArtifact) -> None:
     _required(artifact.methodology, "methodology", 10000)
     if artifact.locale not in {"en", "fa"}:
         raise ValueError("locale must be en or fa")
+    parsed_times = []
     for field in (artifact.created_at, artifact.updated_at):
         try:
             parsed = datetime.fromisoformat(field.replace("Z", "+00:00"))
@@ -91,12 +96,17 @@ def validate_artifact(artifact: ResearchArtifact) -> None:
             raise ValueError("artifact timestamps must be ISO-8601") from exc
         if parsed.tzinfo is None or parsed.utcoffset() is None:
             raise ValueError("artifact timestamps must include timezone")
-    if artifact.updated_at < artifact.created_at:
+        parsed_times.append(parsed)
+    if not isinstance(artifact.status, ArtifactStatus):
+        raise ValueError("invalid artifact status")
+    if parsed_times[1] < parsed_times[0]:
         raise ValueError("updated_at cannot precede created_at")
     if not artifact.evidence:
         raise ValueError("research artifact requires at least one evidence reference")
     ids: set[str] = set()
     for item in artifact.evidence:
+        if not isinstance(item.kind, EvidenceKind):
+            raise ValueError("invalid evidence kind")
         _required(item.evidence_id, "evidence_id", 100)
         _required(item.coverage_note, "coverage_note", 1000)
         _required(item.limitations, "limitations", 3000)
