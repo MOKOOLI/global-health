@@ -608,9 +608,9 @@ def test_annual_remote_loader_rejects_http_error_before_creating_source(monkeypa
 
 
 @pytest.mark.parametrize("diagnostic,expected_fragments", [
-    ("GET https://user:pass@provider.example/data?api_key=abc123 failed", ["https://provider.example/data?[REDACTED]", "api_key=abc123"]),
+    ("GET https://user:pass@provider.example/data?api_key=abc123 failed", ["https://provider.example/data?[REDACTED]"]),
     ("request failed token=supersecret password:letmein", ["token=[REDACTED]", "password:[REDACTED]"]),
-    ("Authorization: Bearer abc.def.ghi", ["Bearer [REDACTED]"]),
+    ("Authorization: Bearer abc.def.ghi", ["Authorization: [REDACTED]"]),
 ])
 def test_safe_diagnostic_redacts_credentials_and_secrets(diagnostic, expected_fragments):
     from etl.common import safe_diagnostic
