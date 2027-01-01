@@ -25,6 +25,9 @@ export interface StatusRow {
   trend: "rising" | "falling" | "flat" | "unknown"; stale: boolean; last_week: string | null;
   last_value: number | null; expected: number | null; upper: number | null; ratio: number | null;
   score: number; intro: boolean; smoothed: boolean; source: string;
+  source_synthetic: boolean; signal_eligible: boolean;
+  signal_quality: { eligible: boolean; status: "eligible" | "synthetic" | "insufficient";
+    reason: string | null; observed_weeks: number; window_weeks: number; coverage: number };
   r_estimate: { mean: number; low: number; high: number } | null;
 }
 export interface StatusResp {
@@ -70,7 +73,8 @@ export const S_TXT = {
     empty: "هنوز داده‌ی هفتگی بارگذاری نشده. دستور etl.run surv را اجرا کنید.",
     legend: "راهنما", board: "نمای کلی بیماری‌ها", reporting: "کشور گزارش‌دهنده", epi: "کشور با سیگنال",
     regions: "منطقه‌ی WHO", source: "منبع", mapLabel: "نقشه‌ی وضعیت کشورها", loading: "در حال بارگذاری…",
-    table: "جدول کشورها (بر اساس شدت سیگنال)",
+    table: "جدول کشورها (بر اساس شدت سیگنال)", quality: "کیفیت داده", eligible: "قابل استفاده", synthetic: "آزمایشی", insufficient: "پوشش ناکافی",
+    coverage: "پوشش", observedWeeks: "هفته مشاهده‌شده", excludedNote: "این داده برای محاسبه سیگنال جهانی استفاده نمی‌شود.",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -85,6 +89,7 @@ export const S_TXT = {
     empty: "No weekly data loaded yet. Run etl.run surv.",
     legend: "Legend", board: "Disease overview", reporting: "reporting countries", epi: "countries with a signal",
     regions: "WHO regions", source: "Source", mapLabel: "Country status map", loading: "Loading…",
-    table: "Countries (by signal strength)",
+    table: "Countries (by signal strength)", quality: "Data quality", eligible: "Eligible", synthetic: "Synthetic", insufficient: "Insufficient coverage",
+    coverage: "Coverage", observedWeeks: "Observed weeks", excludedNote: "This feed is excluded from global signal aggregation.",
   },
 };

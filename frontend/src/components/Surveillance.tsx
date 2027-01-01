@@ -46,7 +46,7 @@ export default function Surveillance() {
   const trendName = (t: string) => (T as Record<string, string>)[t] ?? t;
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    st?.rows.forEach((r) => { const k = r.stale ? "no_data" : r.phase; c[k] = (c[k] ?? 0) + 1; });
+    st?.rows.forEach((r) => { const k = r.stale || !r.signal_eligible ? "no_data" : r.phase; c[k] = (c[k] ?? 0) + 1; });
     return c;
   }, [st]);
 
@@ -97,7 +97,7 @@ export default function Surveillance() {
 
       <div className="surv-grid">
         <div>
-          {st && <PhaseMap rows={st.rows} selected={iso} onSelect={setIso} ariaLabel={T.mapLabel}
+          {st && <PhaseMap rows={st.rows.map((r) => r.signal_eligible ? r : { ...r, phase: "no_data" as const })} selected={iso} onSelect={setIso} ariaLabel={T.mapLabel}
             phaseLabel={(r) => `${r.stale ? phaseName("no_data") : phaseName(r.phase)} · ${trendName(r.trend)}`} />}
           <ul className="legend">
             {PHASE_ORDER.map((p) => counts[p] ? (
@@ -113,6 +113,15 @@ export default function Surveillance() {
             <>
               <h3>{series.data.name} <span className="muted small">{series.data.source.name}</span></h3>
               <p><b>{phaseName(series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
+              {st?.rows.find((r) => r.iso3 === iso) && (() => {
+                const q = st.rows.find((r) => r.iso3 === iso)!.signal_quality;
+                const eligible = q.eligible;
+                return <div className={`signal-quality ${eligible ? "is-eligible" : "is-excluded"}`} role="status">
+                  <strong>{T.quality}: {eligible ? T.eligible : q.status === "synthetic" ? T.synthetic : T.insufficient}</strong>
+                  <span>{T.coverage}: {num(q.coverage * 100, 0)}% · {T.observedWeeks}: {num(q.observed_weeks, 0)}/{num(q.window_weeks, 0)}</span>
+                  {!eligible && <small>{T.excludedNote}</small>}
+                </div>;
+              })()}
               <SurvChart points={series.data.points} upto={series.data.as_of} forecast={series.data.forecast}
                 labels={{ observed: T.observed, expected: T.expected, upper: T.upper, forecast: T.forecast }} />
               {series.data.forecast && (
@@ -137,12 +146,15 @@ export default function Surveillance() {
           <h2>{T.table}</h2>
           <div className="table-scroll">
             <table className="data">
-              <thead><tr><th>{T.countries}</th><th>{T.phase}</th><th>{T.trend}</th><th>{T.ratio}</th><th>{T.last}</th></tr></thead>
+              <thead><tr><th>{T.countries}</th><th>{T.phase}</th><th>{T.quality}</th><th>{T.trend}</th><th>{T.ratio}</th><th>{T.last}</th></tr></thead>
               <tbody>
                 {st.rows.filter((r) => r.phase !== "no_data" || r.intro).slice(0, 60).map((r) => (
                   <tr key={r.iso3} onClick={() => setIso(r.iso3)} className={r.iso3 === iso ? "sel" : ""}>
                     <td><button className="linklike" onClick={() => setIso(r.iso3)}>{r.name}</button>{r.intro ? ` · ${T.intro}` : ""}</td>
                     <td><i className="dot" style={{ background: PHASE_COLOR[r.stale ? "no_data" : r.phase] }} />{r.stale ? phaseName("no_data") : phaseName(r.phase)}</td>
+                    <td><span className={`signal-quality-tag ${r.signal_eligible ? "is-eligible" : "is-excluded"}`}>
+                      {r.signal_eligible ? T.eligible : r.signal_quality.status === "synthetic" ? T.synthetic : T.insufficient}
+                    </span></td>
                     <td>{trendName(r.trend)}</td>
                     <td>{r.ratio == null ? "–" : `${fmtN(r.ratio)}×`}</td>
                     <td>{r.last_week}</td>

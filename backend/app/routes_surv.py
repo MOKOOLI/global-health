@@ -67,8 +67,15 @@ _BOARD_TTL = 300.0   # seconds; the underlying data change at most weekly
 
 def _data_sig(db: Session) -> tuple:
     from sqlalchemy import func
-    from .models import SurveillanceWeekly  # noqa: PLC0415
-    return tuple(db.execute(select(func.count(), func.max(SurveillanceWeekly.week_start))).one())
+    from .models import Source, SurveillanceSeries, SurveillanceWeekly  # noqa: PLC0415
+    weekly = tuple(db.execute(select(func.count(), func.max(SurveillanceWeekly.week_start))).one())
+    provenance = tuple(db.execute(
+        select(SurveillanceSeries.disease_id, SurveillanceSeries.country_iso3,
+               SurveillanceSeries.source_id, Source.is_synthetic)
+        .join(Source, Source.id == SurveillanceSeries.source_id)
+        .order_by(SurveillanceSeries.disease_id, SurveillanceSeries.country_iso3, SurveillanceSeries.source_id)
+    ).all())
+    return weekly, provenance
 
 
 @router.get("/board")
@@ -99,7 +106,8 @@ def _board_rows(lang: str, db: Session) -> list:
         end = SV.dataset_as_of(L)
         st = SV.statuses(L, end, lang)
         p = SV.pattern(st)
-        top = sorted([r for r in st if not r["stale"] and r["score"] > 0], key=lambda r: -r["score"])[:5]
+        top = sorted([r for r in st if not r["stale"] and r["signal_eligible"] and r["score"] > 0],
+                      key=lambda r: -r["score"])[:5]
         rows.append(dict(
             slug=d.slug, name=d.name_fa if lang == "fa" else d.name_en, as_of=end.isoformat(),
             weeks_behind_today=SV.weeks_behind_today(end), pattern=_pattern_out(p),
@@ -159,7 +167,8 @@ def frames(slug: str, step: int = 2, lang: str = "en", db: Session = Depends(get
     """Whole-history replay as compact frames for the animated map (cached per data signature)."""
     L = _loaded(db, slug)
     step = min(max(step, 1), 8)
-    sig = (slug, step, len(L.series), SV.dataset_as_of(L))
+    sig = (slug, step, len(L.series), SV.dataset_as_of(L),
+           tuple(sorted((sd.source_code, sd.source_synthetic) for sd in L.series.values())))
     if sig not in _FRAMES:
         if len(_FRAMES) > 16:
             _FRAMES.clear()
