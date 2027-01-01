@@ -71,7 +71,7 @@ def _data_sig(db: Session) -> tuple:
     weekly = tuple(db.execute(select(
         func.count(), func.max(SurveillanceWeekly.week_start), func.max(SurveillanceWeekly.id),
         func.sum(SurveillanceWeekly.value), func.sum(SurveillanceWeekly.value * SurveillanceWeekly.value),
-    ).one())
+    )).one())
     provenance = tuple(db.execute(
         select(SurveillanceSeries.disease_id, SurveillanceSeries.country_iso3,
                SurveillanceSeries.source_id, Source.is_synthetic)
