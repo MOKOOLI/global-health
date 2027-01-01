@@ -184,14 +184,17 @@ def test_real_provider_is_preferred_over_newer_synthetic_series(client):
 def test_historical_replay_and_frames_exclude_synthetic_sources(client):
     with SessionLocal() as db:
         disease = db.query(Disease).filter_by(slug="mpox").one()
-        source = db.query(Source).filter_by(code="TEST").one()
-        source.is_synthetic = True
+        sources = db.query(Source).all()
+        original_flags = {source.id: source.is_synthetic for source in sources}
+        for source in sources:
+            source.is_synthetic = True
         db.commit()
         loaded = SV.load_disease(db, disease)
         assert loaded is not None
         timeline = SV.replay(loaded)
         replay_frames = SV.frames(loaded, step=1)
-        source.is_synthetic = False
+        for source in sources:
+            source.is_synthetic = original_flags[source.id]
         db.commit()
     assert timeline[-1]["n_epidemic"] == 0
     assert timeline[-1]["n_reporting"] == 0
