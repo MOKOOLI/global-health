@@ -131,6 +131,9 @@ def _validate_node(node: GraphNode) -> None:
             _valid_optional(getattr(node, field), field, 300)
         if node.claim_key is None:
             raise ValueError("evidence nodes require claim_key")
+        if node.source_id is None:
+            raise ValueError("evidence nodes require source_id")
+        normalize_claim_key(node.claim_key)
         if node.evidence_kind == EvidenceKind.SYNTHETIC and node.polarity != EvidencePolarity.NEUTRAL:
             raise ValueError("synthetic evidence cannot support or refute real-world claims")
     else:
@@ -272,7 +275,7 @@ def find_conflict_candidates(graph: EvidenceGraph) -> tuple[ConflictCandidate, .
     buckets: dict[tuple, dict[str, list[str]]] = {}
     for node in evidence:
         context = (
-            node.claim_key, node.population, node.geography, node.period,
+            normalize_claim_key(node.claim_key), node.population, node.geography, node.period,
             node.outcome, node.measure + "|" + (node.unit or ""),
         )
         bucket = buckets.setdefault(context, {"supports": [], "refutes": []})
