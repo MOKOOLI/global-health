@@ -140,6 +140,8 @@ def append_source_event(
 ) -> tuple[SourceAuditEvent, ...]:
     """Append one event after validating the entire existing chain."""
     existing = verify_source_audit_chain(events)
+    if existing and source_id != existing[0].source_id:
+        raise ValueError("mixed source audit chains are not allowed")
     if not isinstance(event_id, str) or not _ID.fullmatch(event_id):
         raise ValueError("invalid event_id")
     if not isinstance(source_id, str) or not _ID.fullmatch(source_id):
