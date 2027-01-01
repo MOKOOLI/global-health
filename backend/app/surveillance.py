@@ -215,6 +215,16 @@ def signal_quality(values: np.ndarray, source_synthetic: bool = False, window: i
     }
 
 
+def signal_quality_at(sd: SeriesData, index: int, window: int = 26) -> dict:
+    """Gate source observations, not a smoothed analysis series.
+
+    Batch-reporting regularization can deliberately introduce NaNs into y; coverage
+    must therefore be measured against the original source values in raw.
+    """
+    source_values = sd.raw if sd.raw is not None else sd.y
+    return signal_quality(source_values[: index + 1], sd.source_synthetic, window)
+
+
 def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
     out = []
     for sd in loaded.series.values():
@@ -223,7 +233,7 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
             continue
         a = assess(loaded, sd, i)
         stale = (as_of - sd.dates[i]).days > 7 * STALE_WEEKS
-        quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+        quality = signal_quality_at(sd, i)
         out.append(dict(
             iso3=sd.iso3, name=(sd.name_fa or sd.name_en) if lang == "fa" else sd.name_en,
             who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=stale,
@@ -259,7 +269,7 @@ def replay(loaded: Loaded) -> list[dict]:
             if i is None:
                 continue
             a = assess(loaded, sd, i)
-            quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+            quality = signal_quality_at(sd, i)
             rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
                              signal_eligible=quality["eligible"], intro=introduced(loaded, sd, d)))
         p = pattern(rows)
@@ -308,7 +318,7 @@ def quality_backtest(loaded: Loaded, step: int = 4) -> dict:
             if i is None:
                 continue
             assessment = assess(loaded, sd, i)
-            quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+            quality = signal_quality_at(sd, i)
             row = dict(
                 iso3=iso, who_region=sd.who_region, phase=assessment.phase,
                 trend=assessment.trend, stale=False, intro=introduced(loaded, sd, d),
@@ -483,7 +493,7 @@ def series_detail(loaded: Loaded, iso3: str, as_of: date | None, with_forecast: 
     if i < 0:
         return None
     a = assess(loaded, sd, i)
-    quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+    quality = signal_quality_at(sd, i)
     fc = O.forecast(sd.dates[: i + 1], sd.y[: i + 1]) if with_forecast else None
     pts = []
     for k, d in enumerate(sd.dates):
@@ -543,7 +553,7 @@ def frames(loaded: Loaded, step: int = 1) -> dict:
                 row_codes.append(0)
                 continue
             a = assess(loaded, sd, i)
-            quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+            quality = signal_quality_at(sd, i)
             row_codes.append(PHASE_CODES.index(a.phase) if quality["eligible"] else 0)
             if quality["eligible"]:
                 rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
