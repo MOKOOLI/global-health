@@ -89,34 +89,56 @@ def create_withdrawal(p, *, withdrawal_id, reason_code, public_notice, created_b
     if t<_time(p.published_at,"published_at"): raise ValueError("withdrawal cannot predate publication")
     return WithdrawalRecord(withdrawal_id,p.organization_id,p.publication_id,p.manifest_sha256,reason_code,public_notice.strip(),created_by,t.isoformat().replace("+00:00","Z"))
 
+_ALLOWED_TRANSITIONS = {
+    (PublicationAction.PUBLISH, ReportState.DRAFT, ReportState.PUBLISHED),
+    (PublicationAction.CORRECT, ReportState.PUBLISHED, ReportState.CORRECTED),
+    (PublicationAction.CORRECT, ReportState.CORRECTED, ReportState.CORRECTED),
+    (PublicationAction.WITHDRAW, ReportState.PUBLISHED, ReportState.WITHDRAWN),
+    (PublicationAction.WITHDRAW, ReportState.CORRECTED, ReportState.WITHDRAWN),
+    (PublicationAction.SUPERSEDE, ReportState.PUBLISHED, ReportState.SUPERSEDED),
+    (PublicationAction.SUPERSEDE, ReportState.CORRECTED, ReportState.SUPERSEDED),
+}
+
+def _valid_transition(action, from_state, to_state):
+    return (action, from_state, to_state) in _ALLOWED_TRANSITIONS
+
 def create_publication_event(*, event_id, organization_id, publication_id, action, from_state, to_state, reason_code, actor_id, occurred_at, previous_event_sha256=None):
     for v,n in ((event_id,"event_id"),(organization_id,"organization_id"),(publication_id,"publication_id"),(actor_id,"actor_id"),(reason_code,"reason_code")): _token(v,n)
     if not isinstance(action,PublicationAction) or not isinstance(from_state,ReportState) or not isinstance(to_state,ReportState): raise ValueError("invalid publication event enum")
     t=_time(occurred_at,"occurred_at")
-    allowed={(PublicationAction.PUBLISH,ReportState.DRAFT,ReportState.PUBLISHED),(PublicationAction.CORRECT,ReportState.PUBLISHED,ReportState.CORRECTED),(PublicationAction.CORRECT,ReportState.CORRECTED,ReportState.CORRECTED),(PublicationAction.WITHDRAW,ReportState.PUBLISHED,ReportState.WITHDRAWN),(PublicationAction.WITHDRAW,ReportState.CORRECTED,ReportState.WITHDRAWN),(PublicationAction.SUPERSEDE,ReportState.PUBLISHED,ReportState.SUPERSEDED),(PublicationAction.SUPERSEDE,ReportState.CORRECTED,ReportState.SUPERSEDED)}
-    if (action,from_state,to_state) not in allowed: raise ValueError("invalid publication state transition")
+    if not _valid_transition(action, from_state, to_state): raise ValueError("invalid publication state transition")
     if previous_event_sha256 is not None: _digest(previous_event_sha256,"previous_event_sha256")
     ts=t.isoformat().replace("+00:00","Z")
     payload={"event_id":event_id,"organization_id":organization_id,"publication_id":publication_id,"action":action.value,"from_state":from_state.value,"to_state":to_state.value,"reason_code":reason_code,"actor_id":actor_id,"occurred_at":ts,"previous_event_sha256":previous_event_sha256}
     return PublicationEvent(event_id,organization_id,publication_id,action,from_state,to_state,reason_code,actor_id,ts,previous_event_sha256,_hash(payload))
 
 def verify_publication_event_chain(events:Iterable[PublicationEvent], *, expected_head=None):
-    previous=None; last=None; seen_ids=set(); organization=None; publication=None; prior_time=None
+    if expected_head is not None:
+        try: _digest(expected_head, "expected_head")
+        except ValueError: return False
+    previous=None; last=None; seen_ids=set(); organization=None; publication=None; prior_time=None; prior_state=None
     try:
         for e in events:
-            if not isinstance(e, PublicationEvent) or e.event_id in seen_ids: return False
+            if not isinstance(e, PublicationEvent): return False
+            for value, name in ((e.event_id,"event_id"),(e.organization_id,"organization_id"),(e.publication_id,"publication_id"),(e.actor_id,"actor_id"),(e.reason_code,"reason_code")):
+                _token(value, name)
+            if e.event_id in seen_ids: return False
             seen_ids.add(e.event_id)
             if organization is None:
                 organization, publication = e.organization_id, e.publication_id
+                if e.from_state is not ReportState.DRAFT or e.action is not PublicationAction.PUBLISH: return False
             elif (e.organization_id, e.publication_id) != (organization, publication):
                 return False
             if e.previous_event_sha256!=previous: return False
             current_time=_time(e.occurred_at, "occurred_at")
             if prior_time is not None and current_time < prior_time: return False
             if not isinstance(e.action, PublicationAction) or not isinstance(e.from_state, ReportState) or not isinstance(e.to_state, ReportState): return False
+            if prior_state is not None and e.from_state is not prior_state: return False
+            if not _valid_transition(e.action, e.from_state, e.to_state): return False
             p={"event_id":e.event_id,"organization_id":e.organization_id,"publication_id":e.publication_id,"action":e.action.value,"from_state":e.from_state.value,"to_state":e.to_state.value,"reason_code":e.reason_code,"actor_id":e.actor_id,"occurred_at":e.occurred_at,"previous_event_sha256":e.previous_event_sha256}
             if _hash(p)!=e.event_sha256: return False
-            previous=last=e.event_sha256; prior_time=current_time
+            previous=last=e.event_sha256; prior_time=current_time; prior_state=e.to_state
+            if prior_state in {ReportState.WITHDRAWN, ReportState.SUPERSEDED} and e is not list(events)[-1]: return False
     except (AttributeError, TypeError, ValueError):
         return False
     if last is None: return False
