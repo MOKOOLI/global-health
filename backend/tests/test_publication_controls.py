@@ -83,3 +83,22 @@ def test_event_chain_rejects_non_initial_start_and_malformed_head():
     assert not verify_publication_event_chain((correction,))
     first=create_publication_event(event_id="evt-root",organization_id="org-1",publication_id="pub-1",action=PublicationAction.PUBLISH,from_state=ReportState.DRAFT,to_state=ReportState.PUBLISHED,reason_code="initial",actor_id="publisher-1",occurred_at="2027-01-01T10:00:00Z")
     assert not verify_publication_event_chain((first,),expected_head="not-a-digest")
+
+
+@pytest.mark.parametrize("bad_statuses", [
+    (["verified"],),
+    ("verified",),
+    (1, "verified"),
+])
+def test_export_manifest_rejects_malformed_license_metadata(bad_statuses):
+    manifest = create_export_manifest(
+        export_id="export-malformed",
+        organization_id="org-1",
+        publication=pub(),
+        format="json",
+        created_at="2027-01-02T10:00:00Z",
+        content=b"{}",
+        license_statuses=("verified",),
+    )
+    with pytest.raises(ValueError, match="license statuses"):
+        validate_export_manifest(replace(manifest, license_statuses=bad_statuses))
