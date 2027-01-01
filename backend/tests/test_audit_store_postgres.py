@@ -2,8 +2,7 @@
 
 Run against a dedicated, empty disposable database:
     TEST_DATABASE_URL=postgresql+psycopg://... python -m pytest -q tests/test_audit_store_postgres.py
-The normal SQLite suite intentionally skips this file because SQLite does not
-provide the row-locking semantics this test is designed to verify.
+SQLite is deliberately not accepted: this test verifies PostgreSQL row-locking.
 """
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -12,11 +11,10 @@ from uuid import uuid4
 
 import pytest
 from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.audit_store import append_event, initialize_chain, read_chain, verify_persisted_chain
-from app.config import settings
-from app.db import Base, SessionLocal
+from app.db import Base
 from app.models import AuditChainHead, AuditLogEvent
 
 
@@ -28,21 +26,22 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_concurrent_appends_are_serialized_without_lost_events():
-    """Independent sessions append concurrently; sequence/head must remain contiguous."""
-    engine = create_engine(settings.database_url, pool_pre_ping=True)
+    """Independent PostgreSQL sessions append concurrently; sequence/head stay contiguous."""
+    engine = create_engine(_DATABASE_URL, pool_pre_ping=True)
+    SessionFactory = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(engine)
     organization_id = f"ci-audit-{uuid4().hex}"
     worker_count = 8
     start_together = Barrier(worker_count)
 
     try:
-        with Session(engine) as db:
+        with SessionFactory() as db:
             initialize_chain(db, organization_id)
             db.commit()
 
         def append_one(index: int) -> str:
             start_together.wait(timeout=15)
-            with SessionLocal() as db:
+            with SessionFactory() as db:
                 event = append_event(
                     db,
                     organization_id=organization_id,
@@ -60,7 +59,7 @@ def test_concurrent_appends_are_serialized_without_lost_events():
         with ThreadPoolExecutor(max_workers=worker_count) as pool:
             event_ids = list(pool.map(append_one, range(worker_count)))
 
-        with Session(engine) as db:
+        with SessionFactory() as db:
             events = read_chain(db, organization_id)
             sequences = db.scalars(
                 select(AuditLogEvent.sequence)
