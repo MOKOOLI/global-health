@@ -90,3 +90,15 @@ def test_provider_contract_inventory_is_offline_and_explicit_about_limits():
     assert feeds["cdc-nndss"]["state"] == "disabled"
     assert any("clinical" in limit.lower() for limit in feeds["who-gho"]["known_limits"])
     assert "URL" not in response.text or "provider" in response.text.lower()
+
+
+def test_provider_contract_report_covers_all_supported_adapters_without_urls():
+    from etl.contracts import CONTRACTS, provider_contract_report
+    from etl.live import FEEDS
+
+    import json
+    report = provider_contract_report(json.loads(FEEDS.read_text(encoding="utf-8")))
+    assert {row["kind"] for row in report["feeds"]} <= set(CONTRACTS)
+    assert report["network_probes"] is False and report["database_access"] is False
+    assert all("url" not in row and "source" not in row for row in report["feeds"])
+    assert report["summary"]["total"] == report["summary"]["enabled"] + report["summary"]["disabled"]
