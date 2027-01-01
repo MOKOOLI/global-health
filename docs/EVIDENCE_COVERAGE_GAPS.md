@@ -43,3 +43,8 @@ This is a pure domain foundation. Persistence, authenticated scope ownership, so
 - داده مفقود جای‌گذاری نمی‌شود و هیچ منبع خارجی فراخوانی نمی‌شود.
 
 این ماژول یک زیربنای مستقل دامنه است. ذخیره‌سازی، احراز مالکیت دامنه، ورود منابع، گردش کار بازبین و اتصال به رابط عمومی در این مرحله پیاده‌سازی نشده‌اند.
+
+
+An empty scope cell is not a zero-valued observation. Do not plot or export it as zero; preserve it as an explicit coverage gap unless a separately sourced observation exists.
+
+خانه خالی در دامنه، مشاهده با مقدار صفر نیست. آن را به‌صورت صفر در نمودار یا خروجی نمایش ندهید؛ تا زمانی که مشاهده‌ای مستقل و مستند وجود ندارد، باید به‌عنوان شکاف پوشش باقی بماند.
