@@ -87,8 +87,8 @@ def test_event_chain_rejects_non_initial_start_and_malformed_head():
 
 @pytest.mark.parametrize("bad_statuses", [
     (["verified"],),
-    ("verified",),
     (1, "verified"),
+    ("verified", "bogus"),
 ])
 def test_export_manifest_rejects_malformed_license_metadata(bad_statuses):
     manifest = create_export_manifest(
