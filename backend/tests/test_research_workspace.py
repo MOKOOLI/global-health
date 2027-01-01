@@ -47,3 +47,26 @@ def test_artifact_rejects_duplicate_evidence_and_invalid_snapshot_hash():
         validate_artifact(duplicate)
     with pytest.raises(ValueError):
         validate_artifact(replace(artifact, snapshot_sha256="not-a-hash"))
+
+
+def test_source_rejects_embedded_credentials_and_unreviewed_license_claims():
+    artifact = _artifact()
+    source = replace(artifact.evidence[0].source,
+                     url="https://user:password@provider.example/data")
+    evidence = replace(artifact.evidence[0], source=source)
+    with pytest.raises(ValueError):
+        validate_artifact(replace(artifact, evidence=(evidence,)))
+    source = replace(artifact.evidence[0].source, license_status="approved-by-ai")
+    evidence = replace(artifact.evidence[0], source=source)
+    with pytest.raises(ValueError):
+        validate_artifact(replace(artifact, evidence=(evidence,)))
+
+
+def test_artifact_compares_instants_not_timestamp_strings():
+    artifact = _artifact()
+    # 11:00+01:00 is 10:00Z, equal to created_at; it is not later by lexical order.
+    same_instant = replace(artifact, updated_at="2027-01-01T11:00:00+01:00")
+    validate_artifact(same_instant)
+    earlier = replace(artifact, updated_at="2027-01-01T09:59:00Z")
+    with pytest.raises(ValueError):
+        validate_artifact(earlier)
