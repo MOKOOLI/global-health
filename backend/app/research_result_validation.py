@@ -68,6 +68,7 @@ class ResearchResult:
     methodology_sha256: str
     parameters_sha256: str
     result_sha256: str
+    output_manifest_sha256: str
     generated_at: str
     claim_scope: ClaimScope
     locale: str
@@ -213,7 +214,8 @@ def validate_research_result(
     _required(result.summary, "summary", 5000)
     _required(result.methodology_disclosure, "methodology_disclosure", 5000)
     _required(result.limitations, "limitations", 5000)
-    _required(result.uncertainty_disclosure, "uncertainty_disclosure", 3000)
+    if not isinstance(result.uncertainty_disclosure, str) or len(result.uncertainty_disclosure) > 3000:
+        raise ValueError("invalid uncertainty_disclosure")
     if not isinstance(result.claim_scope, ClaimScope):
         raise ValueError("invalid claim scope")
 
@@ -229,6 +231,10 @@ def validate_research_result(
     for field, actual, expected in bindings:
         if actual != expected:
             block("provenance_mismatch", field, "Result does not match the completed execution job.")
+
+    if not result.uncertainty_disclosure.strip():
+        block("missing_uncertainty", "uncertainty_disclosure",
+              "A result must disclose uncertainty and interpretation limits.")
 
     if result.claim_scope == ClaimScope.CLINICAL_DECISION:
         block("clinical_decision_claim", "claim_scope",
@@ -263,6 +269,7 @@ def validate_research_result(
         block("license_not_cleared", "evidence",
               "Public output is blocked until every source license is human-verified.")
 
+    _digest(result.output_manifest_sha256, "output_manifest_sha256")
     if not result.outputs:
         block("missing_outputs", "outputs", "At least one output descriptor is required.")
     output_ids: set[str] = set()
@@ -275,6 +282,9 @@ def validate_research_result(
         total_bytes += item.size_bytes
     if total_bytes > job.spec.resource_limits.max_output_bytes:
         block("output_budget_exceeded", "outputs", "Combined output size exceeds the job budget.")
+    if result.output_manifest_sha256 != output_manifest_digest(result.outputs):
+        block("output_manifest_mismatch", "output_manifest_sha256",
+              "Output descriptors do not match the declared manifest digest.")
 
     return ResultGateReport(
         GateStatus.BLOCKED if issues else GateStatus.ACCEPTED,
