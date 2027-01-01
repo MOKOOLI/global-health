@@ -131,7 +131,7 @@ def load_disease(db: Session, disease: Disease) -> Loaded | None:
                                         SurveillanceWeekly.value).where(
             SurveillanceWeekly.series_id.in_([s.id for s, _, _ in rows]))):
         weekly.setdefault(sid, []).append((wk, v))
-    best: dict[str, tuple[date, SeriesData]] = {}
+    best: dict[str, tuple[tuple[bool, date], SeriesData]] = {}
     for s, c, src in rows:
         pts = weekly.get(s.id)
         if not pts:
@@ -140,8 +140,11 @@ def load_disease(db: Session, disease: Disease) -> Loaded | None:
         y, smoothed = O.regularize(raw) if s.unit == "count" else (raw, False)
         pos = np.where(np.nan_to_num(raw, nan=0.0) > 0)[0]
         cur = best.get(c.iso3)
-        if cur is None or dates[-1] > cur[0]:
-            best[c.iso3] = (dates[-1], SeriesData(
+        # Prefer a real provider over a synthetic/demo feed; among sources of the same
+        # provenance class, prefer the most recent complete observation date.
+        source_rank = (not src.is_synthetic, dates[-1])
+        if cur is None or source_rank > cur[0]:
+            best[c.iso3] = (source_rank, SeriesData(
                 c.iso3, c.name_en, c.name_fa, c.who_region, src.code, src.name, s.metric, s.unit, s.note,
                 dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw, src.is_synthetic))
     ds_start = min((v[1].dates[0] for v in best.values()), default=None)
