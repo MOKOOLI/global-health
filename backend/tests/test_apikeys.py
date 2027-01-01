@@ -125,8 +125,10 @@ def test_usage_meter_records_aggregate_route_and_status_without_identity():
     assert snapshot["by_tier"]["academic"]["rate_limited"] == 1
     assert snapshot["by_tier"]["invalid_key"]["client_errors"] == 1
     assert "/api/countries/{iso3}" in snapshot["by_route_template"]
-    assert "key" not in str(snapshot).lower()
-    assert "ip" not in str(snapshot).lower()
+    rendered = str(snapshot).lower()
+    assert "gha_" not in rendered
+    assert "example.org" not in rendered
+    assert "192.0.2." not in rendered
 
 
 def test_usage_meter_expires_old_buckets_and_bounds_route_cardinality():
