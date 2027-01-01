@@ -129,6 +129,7 @@ def verify_publication_event_chain(events:Iterable[PublicationEvent], *, expecte
                 if e.from_state is not ReportState.DRAFT or e.action is not PublicationAction.PUBLISH: return False
             elif (e.organization_id, e.publication_id) != (organization, publication):
                 return False
+            if prior_state in {ReportState.WITHDRAWN, ReportState.SUPERSEDED}: return False
             if e.previous_event_sha256!=previous: return False
             current_time=_time(e.occurred_at, "occurred_at")
             if prior_time is not None and current_time < prior_time: return False
@@ -138,7 +139,6 @@ def verify_publication_event_chain(events:Iterable[PublicationEvent], *, expecte
             p={"event_id":e.event_id,"organization_id":e.organization_id,"publication_id":e.publication_id,"action":e.action.value,"from_state":e.from_state.value,"to_state":e.to_state.value,"reason_code":e.reason_code,"actor_id":e.actor_id,"occurred_at":e.occurred_at,"previous_event_sha256":e.previous_event_sha256}
             if _hash(p)!=e.event_sha256: return False
             previous=last=e.event_sha256; prior_time=current_time; prior_state=e.to_state
-            if prior_state in {ReportState.WITHDRAWN, ReportState.SUPERSEDED} and e is not list(events)[-1]: return False
     except (AttributeError, TypeError, ValueError):
         return False
     if last is None: return False
