@@ -71,6 +71,9 @@ def test_as_of_time_machine_uses_only_past_data(client):
 def test_series_detail_and_errors(client):
     r = client.get("/api/surveillance/mpox/series/bra?lang=fa").json()
     assert r["assessment"]["phase"] in ("epidemic", "watch") and r["points"] and r["findings"]
+    assert r["signal_eligible"] is True
+    assert r["signal_quality"]["reason"] is None
+    assert r["assessment"]["signal_phase"] == r["assessment"]["phase"]
     assert client.get("/api/surveillance/mpox/series/ZZZ").status_code == 404
     assert client.get("/api/surveillance/nope/status").status_code == 404
     assert client.get("/api/surveillance/mpox/status?as_of=garbage").status_code == 422
@@ -255,3 +258,145 @@ def test_signal_quality_rejects_non_positive_window(window):
 def test_signal_quality_rejects_non_vector_input():
     with pytest.raises(ValueError, match="one-dimensional"):
         SV.signal_quality(np.ones((2, 8)))
+
+
+def test_quality_backtest_reports_causal_gate_sensitivity_and_limits(client):
+    response = client.get("/api/surveillance/mpox/quality-backtest?step=5")
+    assert response.status_code == 200
+    report = response.json()
+    assert report["method"] == "causal_historical_quality_sensitivity"
+    assert report["thresholds"]["minimum_observed_weeks"] == 8
+    assert report["thresholds"]["minimum_coverage"] == 0.70
+    assert report["summary"]["country_weeks"] > 0
+    assert 0.0 <= report["summary"]["eligibility_rate"] <= 1.0
+    assert report["timeline"]
+    assert report["interpretation"].startswith("Pattern changes measure sensitivity")
+    assert sum(report["raw_pattern_weeks"].values()) == report["summary"]["weeks_evaluated"]
+    assert sum(report["quality_gated_pattern_weeks"].values()) == report["summary"]["weeks_evaluated"]
+    assert all("pattern_changed" in point for point in report["timeline"])
+    assert report["timeline"][-1]["week_start"] == max(
+        point["week_start"] for point in report["timeline"]
+    )
+
+
+def test_quality_backtest_all_synthetic_excludes_every_country_week(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        sources = db.query(Source).all()
+        original_flags = {source.id: source.is_synthetic for source in sources}
+        try:
+            for source in sources:
+                source.is_synthetic = True
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+            loaded = SV.load_disease(db, disease)
+            report = SV.quality_backtest(loaded, step=3)
+        finally:
+            for source in sources:
+                source.is_synthetic = original_flags[source.id]
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+
+    summary = report["summary"]
+    assert summary["country_weeks"] > 0
+    assert summary["eligible_country_weeks"] == 0
+    assert summary["excluded_country_weeks"] == summary["country_weeks"]
+    assert report["exclusion_reasons"]["synthetic_source"] == summary["country_weeks"]
+    assert set(report["quality_gated_pattern_weeks"]) == {"none"}
+    assert summary["weeks_with_pattern_change"] > 0
+
+
+def test_quality_backtest_rejects_non_positive_step(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        loaded = SV.load_disease(db, disease)
+        with pytest.raises(ValueError, match="positive integer"):
+            SV.quality_backtest(loaded, step=0)
+
+
+@pytest.mark.parametrize("window", [1.5, True, "8"])
+def test_signal_quality_rejects_non_integer_window(window):
+    with pytest.raises(ValueError, match="positive integer"):
+        SV.signal_quality(np.asarray([1.0] * 8), window=window)
+
+
+def test_series_detail_exposes_quality_aware_phase(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        sources = db.query(Source).all()
+        original_flags = {source.id: source.is_synthetic for source in sources}
+        try:
+            for source in sources:
+                source.is_synthetic = True
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+            loaded = SV.load_disease(db, disease)
+            detail = SV.series_detail(loaded, "BRA", None, False, "en")
+        finally:
+            for source in sources:
+                source.is_synthetic = original_flags[source.id]
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+    assert detail["signal_eligible"] is False
+    assert detail["signal_quality"]["reason"] == "synthetic_source"
+    assert detail["assessment"]["signal_phase"] == "no_data"
+
+
+def test_signal_quality_uses_raw_source_values_not_smoothed_values(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        loaded = SV.load_disease(db, disease)
+        sd = loaded.series["BRA"]
+        original_y = sd.y
+        raw_observed = int(np.isfinite(sd.raw[-26:]).sum())
+        try:
+            sd.y = np.full_like(sd.y, np.nan)
+            quality = SV.signal_quality_at(sd, len(sd.y) - 1)
+        finally:
+            sd.y = original_y
+    assert quality["observed_weeks"] == raw_observed
+    assert quality["eligible"] is (raw_observed >= 8 and raw_observed / min(26, len(sd.raw)) >= 0.70)
+
+
+def test_signal_quality_at_is_causal_and_does_not_use_future_weeks(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        loaded = SV.load_disease(db, disease)
+        sd = loaded.series["BRA"]
+        original_raw = sd.raw
+        try:
+            sd.raw = np.asarray([1.0] * 8 + [np.nan] * (len(sd.y) - 8))
+            early = SV.signal_quality_at(sd, 6)
+            later = SV.signal_quality_at(sd, 7)
+        finally:
+            sd.raw = original_raw
+    assert early["eligible"] is False
+    assert early["observed_weeks"] == 7
+    assert later["eligible"] is True
+    assert later["observed_weeks"] == 8
+
+
+def test_surveillance_and_board_signatures_detect_in_place_value_corrections(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        observation = db.query(SV.SurveillanceWeekly).join(
+            SV.SurveillanceSeries,
+            SV.SurveillanceSeries.id == SV.SurveillanceWeekly.series_id,
+        ).filter(SV.SurveillanceSeries.disease_id == disease.id).first()
+        original = observation.value
+        loaded_before = SV._signature(db, disease.id)
+        board_before = R._data_sig(db)
+        try:
+            observation.value = float(original) + 1.0
+            db.commit()
+            loaded_after = SV._signature(db, disease.id)
+            board_after = R._data_sig(db)
+        finally:
+            observation.value = original
+            db.commit()
+        loaded_restored = SV._signature(db, disease.id)
+        board_restored = R._data_sig(db)
+    assert loaded_before != loaded_after
+    assert board_before != board_after
+    assert loaded_restored == loaded_before
+    assert board_restored == board_before

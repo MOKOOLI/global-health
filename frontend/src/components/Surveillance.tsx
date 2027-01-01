@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useApi } from "@/lib/api";
 import { useLocale } from "@/lib/i18n";
-import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta } from "@/lib/surv";
+import { PHASE_COLOR, PHASE_ORDER, S_TXT, type BoardRow, type QualityBacktestResp, type SeriesResp, type StatusResp, type SurvDisease, type SurvMeta } from "@/lib/surv";
 import CiteDownload from "./CiteDownload";
 import PhaseMap from "./PhaseMap";
 
@@ -38,6 +38,7 @@ export default function Surveillance() {
 
   const status = useApi<StatusResp>(slug ? `/surveillance/${slug}/status` : null, { as_of: asOf, lang: locale });
   const series = useApi<SeriesResp>(slug && iso ? `/surveillance/${slug}/series/${iso}` : null, { as_of: asOf, lang: locale });
+  const qualityAudit = useApi<QualityBacktestResp>(slug ? `/surveillance/${slug}/quality-backtest` : null, { step: 8 });
   useEffect(() => { setIso(null); setWeek(null); }, [slug]);
 
   const st = status.data;
@@ -94,6 +95,33 @@ export default function Surveillance() {
           <details><summary>{T.rules}</summary><p className="small">{meta.data?.pattern_rules[L]}</p></details>
         </section>
       )}
+      {qualityAudit.data && (
+        <details className="quality-audit">
+          <summary>{T.qualityAudit}</summary>
+          <p className="small muted">{T.qualityAuditNote}</p>
+          <div className="audit-metrics">
+            <span><b>{num(qualityAudit.data.summary.eligible_country_weeks, 0)}</b><small>{T.eligibleWeeks}</small></span>
+            <span><b>{num(qualityAudit.data.summary.excluded_country_weeks, 0)}</b><small>{T.excludedWeeks}</small></span>
+            <span><b>{num(qualityAudit.data.summary.weeks_with_pattern_change, 0)}</b><small>{T.changedWeeks}</small></span>
+            <span><b>{num(qualityAudit.data.summary.eligibility_rate * 100, 1)}%</b><small>{T.eligibilityRate}</small></span>
+            <span><b>{num(qualityAudit.data.summary.excluded_epidemic_signals, 0)}</b><small>{T.excludedEpi}</small></span>
+            <span><b>{num(qualityAudit.data.summary.excluded_watch_signals, 0)}</b><small>{T.excludedWatch}</small></span>
+            <span><b>{num(qualityAudit.data.exclusion_reasons.synthetic_source, 0)}</b><small>{T.excludedBySynthetic}</small></span>
+            <span><b>{num(qualityAudit.data.exclusion_reasons.fewer_than_8_observed_weeks, 0)}</b><small>{T.excludedByWeeks}</small></span>
+            <span><b>{num(qualityAudit.data.exclusion_reasons.coverage_below_70_percent, 0)}</b><small>{T.excludedByCoverage}</small></span>
+          </div>
+          <h3 className="audit-timeline-title">{T.auditTimeline}</h3>
+          <div className="audit-timeline">
+            {qualityAudit.data.timeline.slice(-6).map((point) => (
+              <span key={point.week_start}>
+                <time>{point.week_start}</time>
+                <b>{meta.data?.patterns[point.raw_pattern]?.[L] ?? point.raw_pattern} → {meta.data?.patterns[point.quality_gated_pattern]?.[L] ?? point.quality_gated_pattern}</b>
+              </span>
+            ))}
+          </div>
+        </details>
+      )}
+      {qualityAudit.loading && !qualityAudit.data && <p className="small muted">{T.auditLoading}</p>}
 
       <div className="surv-grid">
         <div>
@@ -112,7 +140,7 @@ export default function Surveillance() {
           {iso && series.data && (
             <>
               <h3>{series.data.name} <span className="muted small">{series.data.source.name}</span></h3>
-              <p><b>{phaseName(st?.rows.find((r) => r.iso3 === iso)?.signal_eligible === false ? "no_data" : series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
+              <p><b>{phaseName(series.data.assessment.signal_phase ?? (st?.rows.find((r) => r.iso3 === iso)?.signal_eligible === false ? "no_data" : series.data.assessment.phase))}</b> · {trendName(series.data.assessment.trend)}</p>
               {st?.rows.find((r) => r.iso3 === iso) && (() => {
                 const q = st.rows.find((r) => r.iso3 === iso)!.signal_quality;
                 const eligible = q.eligible;
@@ -148,7 +176,7 @@ export default function Surveillance() {
             <table className="data">
               <thead><tr><th>{T.countries}</th><th>{T.phase}</th><th>{T.quality}</th><th>{T.trend}</th><th>{T.ratio}</th><th>{T.last}</th></tr></thead>
               <tbody>
-                {st.rows.filter((r) => r.phase !== "no_data" || r.intro).slice(0, 60).map((r) => (
+                {st.rows.filter((r) => r.phase !== "no_data" || r.intro || !r.signal_eligible).slice(0, 60).map((r) => (
                   <tr key={r.iso3} onClick={() => setIso(r.iso3)} className={r.iso3 === iso ? "sel" : ""}>
                     <td><button className="linklike" onClick={() => setIso(r.iso3)}>{r.name}</button>{r.intro ? ` · ${T.intro}` : ""}</td>
                     <td><i className="dot" style={{ background: PHASE_COLOR[r.stale || !r.signal_eligible ? "no_data" : r.phase] }} />{r.stale || !r.signal_eligible ? phaseName("no_data") : phaseName(r.phase)}</td>
