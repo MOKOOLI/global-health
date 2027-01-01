@@ -11,7 +11,9 @@ H1, H2, H3 = "1" * 64, "2" * 64, "3" * 64
 
 
 def node(node_id, kind, **kw):
-    return GraphNode(node_id=node_id, kind=kind, content_digest=H1, label=node_id, **kw)
+    values = dict(content_digest=H1, label=node_id)
+    values.update(kw)
+    return GraphNode(node_id=node_id, kind=kind, **values)
 
 
 def evidence(node_id, polarity, **kw):
