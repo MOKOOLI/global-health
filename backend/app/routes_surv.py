@@ -99,7 +99,8 @@ def _board_rows(lang: str, db: Session) -> list:
         end = SV.dataset_as_of(L)
         st = SV.statuses(L, end, lang)
         p = SV.pattern(st)
-        top = sorted([r for r in st if not r["stale"] and r["score"] > 0], key=lambda r: -r["score"])[:5]
+        top = sorted([r for r in st if not r["stale"] and r["signal_eligible"] and r["score"] > 0],
+                      key=lambda r: -r["score"])[:5]
         rows.append(dict(
             slug=d.slug, name=d.name_fa if lang == "fa" else d.name_en, as_of=end.isoformat(),
             weeks_behind_today=SV.weeks_behind_today(end), pattern=_pattern_out(p),
