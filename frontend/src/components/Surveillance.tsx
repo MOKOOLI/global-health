@@ -128,7 +128,7 @@ export default function Surveillance() {
           {iso && series.data && (
             <>
               <h3>{series.data.name} <span className="muted small">{series.data.source.name}</span></h3>
-              <p><b>{phaseName(st?.rows.find((r) => r.iso3 === iso)?.signal_eligible === false ? "no_data" : series.data.assessment.phase)}</b> · {trendName(series.data.assessment.trend)}</p>
+              <p><b>{phaseName(series.data.assessment.signal_phase ?? (st?.rows.find((r) => r.iso3 === iso)?.signal_eligible === false ? "no_data" : series.data.assessment.phase))}</b> · {trendName(series.data.assessment.trend)}</p>
               {st?.rows.find((r) => r.iso3 === iso) && (() => {
                 const q = st.rows.find((r) => r.iso3 === iso)!.signal_quality;
                 const eligible = q.eligible;
