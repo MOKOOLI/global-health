@@ -158,6 +158,8 @@ def verify_persisted_chain(db: Session, organization_id: str) -> bool:
         return False
     events = [_as_event(row) for row in rows]
     expected = head.head_hash if head.last_sequence else GENESIS
+    if not rows:
+        return head.last_sequence == 0 and head.head_hash == GENESIS
     if not verify_chain(events, expected_head=expected):
         return False
-    return (rows[-1].event_hash if rows else GENESIS) == head.head_hash
+    return rows[-1].event_hash == head.head_hash
