@@ -1047,3 +1047,5 @@ html[data-theme="dark"] .signal-quality-tag.is-excluded { color:#f0c875; backgro
 .audit-timeline time { color:var(--muted); font-size:.68rem; font-variant-numeric:tabular-nums; }
 .audit-timeline b { font-size:.72rem; line-height:1.5; overflow-wrap:anywhere; }
 @media(max-width:640px) { .audit-timeline { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+.ops-muted { display:block; margin-top:4px; color:var(--muted); font-size:.72rem; line-height:1.5; max-width:36ch; overflow-wrap:anywhere; }
