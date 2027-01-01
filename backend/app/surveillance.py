@@ -80,6 +80,7 @@ class SeriesData:
     first_event: date | None = None
     smoothed: bool = False   # batch reporting detected: analysis uses a trailing 4-week mean
     raw: np.ndarray | None = None
+    source_synthetic: bool = False
     cache: dict = field(default_factory=dict)  # index -> Assessment
 
 
@@ -135,7 +136,7 @@ def load_disease(db: Session, disease: Disease) -> Loaded | None:
         if cur is None or dates[-1] > cur[0]:
             best[c.iso3] = (dates[-1], SeriesData(
                 c.iso3, c.name_en, c.name_fa, c.who_region, src.code, src.name, s.metric, s.unit, s.note,
-                dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw))
+                dates, y, O.compute_baseline(y), dates[int(pos[0])] if len(pos) else None, smoothed, raw, src.is_synthetic))
     ds_start = min((v[1].dates[0] for v in best.values()), default=None)
     loaded = Loaded(disease, {k: v[1] for k, v in best.items()}, O.GENERATION_INTERVALS.get(disease.slug), ds_start)
     _CACHE[disease.id] = (sig, loaded)
@@ -171,6 +172,34 @@ def introduced(loaded: Loaded, sd: SeriesData, d: date) -> bool:
     return (fe - ds).days >= 7 * INTRO_MIN_PRIOR_WEEKS and 0 <= (d - fe).days < 7 * INTRO_WINDOW_WEEKS
 
 
+def signal_quality(values: np.ndarray, source_synthetic: bool = False, window: int = 26) -> dict:
+    """Assess whether recent observations are eligible to contribute to global signals.
+
+    Synthetic/demo sources are always excluded. Real feeds need at least 8 observed weeks
+    and >=70% coverage in the available trailing window; missing weeks are never imputed.
+    """
+    recent = np.asarray(values[-window:], dtype=float)
+    observed = int(np.isfinite(recent).sum())
+    width = int(len(recent))
+    coverage = observed / width if width else 0.0
+    if source_synthetic:
+        reason = "synthetic_source"
+    elif observed < 8:
+        reason = "fewer_than_8_observed_weeks"
+    elif coverage < 0.70:
+        reason = "coverage_below_70_percent"
+    else:
+        reason = None
+    return {
+        "eligible": reason is None,
+        "status": "eligible" if reason is None else ("synthetic" if source_synthetic else "insufficient"),
+        "reason": reason,
+        "observed_weeks": observed,
+        "window_weeks": width,
+        "coverage": round(coverage, 4),
+    }
+
+
 def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
     out = []
     for sd in loaded.series.values():
@@ -179,19 +208,23 @@ def statuses(loaded: Loaded, as_of: date, lang: str = "en") -> list[dict]:
             continue
         a = assess(loaded, sd, i)
         stale = (as_of - sd.dates[i]).days > 7 * STALE_WEEKS
+        quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
         out.append(dict(
             iso3=sd.iso3, name=(sd.name_fa or sd.name_en) if lang == "fa" else sd.name_en,
             who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=stale,
             last_week=a.last_week.isoformat() if a.last_week else None, last_value=a.last_value,
             expected=a.expected, upper=a.upper, ratio=a.ratio, score=a.score,
             growth=a.growth, r_estimate=a.r_estimate, baseline_method=a.baseline_method,
-            source=sd.source_code, intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
+            source=sd.source_code, source_synthetic=sd.source_synthetic,
+            signal_quality=quality, signal_eligible=quality["eligible"],
+            intro=introduced(loaded, sd, sd.dates[i]), smoothed=sd.smoothed,
         ))
     return out
 
 
 def pattern(rows: list[dict]) -> dict:
-    live = [r for r in rows if not r["stale"] and (r["phase"] != "no_data" or r.get("intro"))]
+    live = [r for r in rows if not r["stale"] and r.get("signal_eligible", True)
+            and (r["phase"] != "no_data" or r.get("intro"))]
     return O.global_pattern(
         [dict(iso3=r["iso3"], region=r["who_region"], phase=r["phase"], trend=r["trend"], intro=r.get("intro", False))
          for r in live],
