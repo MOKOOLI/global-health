@@ -71,3 +71,22 @@ def test_etl_history_handles_legacy_free_text_without_echoing_it():
         assert response.status_code == 200
         assert marker not in response.text
         assert response.json()["runs"][0]["metrics"] == {"legacy_message_present": True}
+
+
+def test_provider_contract_inventory_is_offline_and_explicit_about_limits():
+    with TestClient(app) as client:
+        response = client.get("/api/ops/provider-contracts")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["contract_version"] == 1
+    assert payload["network_probes"] is False
+    assert payload["database_access"] is False
+    assert payload["clinical_validation"] is False
+    assert payload["summary"]["total"] == len(payload["feeds"])
+    assert payload["summary"]["enabled"] + payload["summary"]["disabled"] == payload["summary"]["total"]
+    feeds = {feed["name"]: feed for feed in payload["feeds"]}
+    assert feeds["who-covid"]["format"] == "CSV"
+    assert feeds["cdc-han"]["format"] == "HTML index and notice pages"
+    assert feeds["cdc-nndss"]["state"] == "disabled"
+    assert any("clinical" in limit.lower() for limit in feeds["who-gho"]["known_limits"])
+    assert "URL" not in response.text or "provider" in response.text.lower()
