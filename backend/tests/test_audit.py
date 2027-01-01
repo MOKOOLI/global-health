@@ -86,3 +86,15 @@ def test_audit_chain_rejects_naive_or_malformed_timestamps_even_with_matching_sh
     first = _event("evt-1")
     assert not verify_chain([replace(first, occurred_at="not-a-date")])
     assert not verify_chain([replace(first, occurred_at="2027-01-01T00:00:00")])
+
+
+def test_audit_event_builder_rejects_wrong_runtime_types_with_domain_errors():
+    common = dict(
+        event_id="evt-invalid", organization_id="org-a", actor_id="member-a",
+        action="reports:create", resource_type="report", resource_id="r1",
+        correlation_id="trace-1",
+    )
+    with pytest.raises(ValueError, match="outcome"):
+        build_event(**common, occurred_at=datetime.now(timezone.utc), outcome=[])
+    with pytest.raises(ValueError, match="datetime"):
+        build_event(**common, occurred_at="2027-01-01T00:00:00Z", outcome="success")
