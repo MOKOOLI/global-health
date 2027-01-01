@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .audit import GENESIS, AuditEvent, _valid_token, build_event, verify_chain
@@ -37,9 +38,18 @@ def initialize_chain(db: Session, organization_id: str) -> AuditChainHead:
         head_hash=GENESIS,
         updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
-    db.add(head)
-    db.flush()
-    return head
+    # A unique primary key arbitrates concurrent provisioning. Isolate the
+    # insert in a savepoint so a losing concurrent transaction remains usable.
+    try:
+        with db.begin_nested():
+            db.add(head)
+            db.flush()
+        return head
+    except IntegrityError:
+        existing = db.get(AuditChainHead, organization_id)
+        if existing is None:
+            raise
+        return existing
 
 
 def _as_event(row: AuditLogEvent) -> AuditEvent:
