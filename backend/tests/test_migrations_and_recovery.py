@@ -31,7 +31,8 @@ def test_initial_migration_creates_all_current_tables_and_version(tmp_path):
         assert MIGRATION_TABLES.issubset(set(inspector.get_table_names()))
         with engine.connect() as connection:
             revision = connection.scalar(text("select version_num from alembic_version"))
-        assert revision == "0001_baseline"
+        assert revision == "0002_audit_store"
+        assert {"audit_chain_head", "audit_log_event"}.issubset(set(inspector.get_table_names()))
     finally:
         engine.dispose()
 
@@ -51,7 +52,7 @@ def test_baseline_downgrade_is_non_destructive(tmp_path):
     command.downgrade(config, "base")
     engine = create_engine(f"sqlite:///{database}")
     try:
-        assert MIGRATION_TABLES.issubset(set(inspect(engine).get_table_names()))
+        assert (MIGRATION_TABLES | {"audit_chain_head", "audit_log_event"}).issubset(set(inspect(engine).get_table_names()))
     finally:
         engine.dispose()
 

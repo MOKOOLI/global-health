@@ -62,8 +62,10 @@ def build_event(
     }.items():
         if not _valid_token(value):
             raise ValueError(f"invalid {name}")
-    if outcome not in _ALLOWED_OUTCOMES:
+    if not isinstance(outcome, str) or outcome not in _ALLOWED_OUTCOMES:
         raise ValueError("invalid outcome")
+    if not isinstance(occurred_at, datetime):
+        raise ValueError("occurred_at must be a datetime")
     if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
         raise ValueError("occurred_at must be timezone-aware")
     if not isinstance(previous_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", previous_hash):
@@ -85,18 +87,65 @@ def build_event(
 
 
 def verify_chain(events: Iterable[AuditEvent], *, expected_head: str | None = None) -> bool:
-    """Verify ordering, links and hashes. Empty chains are valid only without a head."""
+    """Verify one organization's chain, including links, identity, time and hashes.
+
+    An empty chain is valid only when no expected head is supplied. The verifier
+    deliberately fails closed for malformed records and iterables.
+    """
+    if expected_head is not None and (
+        not isinstance(expected_head, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", expected_head)
+    ):
+        return False
     previous = GENESIS
     last_hash: str | None = None
-    for event in events:
-        if event.previous_hash != previous:
-            return False
-        payload = asdict(event)
-        supplied = payload.pop("event_hash")
-        if not isinstance(supplied, str) or hashlib.sha256(_canonical(payload)).hexdigest() != supplied:
-            return False
-        previous = supplied
-        last_hash = supplied
+    seen_ids: set[str] = set()
+    organization_id: str | None = None
+    previous_time: datetime | None = None
+    try:
+        for event in events:
+            if not isinstance(event, AuditEvent):
+                return False
+            fields = {
+                "event_id": event.event_id,
+                "organization_id": event.organization_id,
+                "actor_id": event.actor_id,
+                "action": event.action,
+                "resource_type": event.resource_type,
+                "resource_id": event.resource_id,
+                "correlation_id": event.correlation_id,
+            }
+            if any(not _valid_token(value) for value in fields.values()):
+                return False
+            if event.event_id in seen_ids:
+                return False
+            seen_ids.add(event.event_id)
+            if organization_id is None:
+                organization_id = event.organization_id
+            elif event.organization_id != organization_id:
+                return False
+            if event.outcome not in _ALLOWED_OUTCOMES:
+                return False
+            if event.previous_hash != previous:
+                return False
+            if not isinstance(event.occurred_at, str) or len(event.occurred_at) > 40:
+                return False
+            occurred_at = datetime.fromisoformat(event.occurred_at.replace("Z", "+00:00"))
+            if occurred_at.tzinfo is None or occurred_at.utcoffset() is None:
+                return False
+            if previous_time is not None and occurred_at < previous_time:
+                return False
+            supplied = event.event_hash
+            if not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{64}", supplied):
+                return False
+            payload = asdict(event)
+            payload.pop("event_hash")
+            if hashlib.sha256(_canonical(payload)).hexdigest() != supplied:
+                return False
+            previous = last_hash = supplied
+            previous_time = occurred_at
+    except (AttributeError, TypeError, ValueError, OverflowError):
+        return False
     if expected_head is not None:
         return last_hash == expected_head
     return True

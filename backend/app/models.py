@@ -207,3 +207,37 @@ class ResilienceEvent(Base):
     summary: Mapped[str] = mapped_column(String(500))
     details_json: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class AuditChainHead(Base):
+    """Per-organization serialization point for append-only audit writes."""
+
+    __tablename__ = "audit_chain_head"
+
+    organization_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    last_sequence: Mapped[int] = mapped_column(BigInteger, default=0, nullable=False)
+    head_hash: Mapped[str] = mapped_column(String(64), default="0" * 64, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class AuditLogEvent(Base):
+    """Durable, privacy-minimized audit event; application code exposes no update/delete API."""
+
+    __tablename__ = "audit_log_event"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "sequence", name="uq_audit_org_sequence"),
+        Index("ix_audit_org_occurred", "organization_id", "occurred_at"),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    occurred_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    action: Mapped[str] = mapped_column(String(128), nullable=False)
+    resource_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False)
+    correlation_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    previous_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    event_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
