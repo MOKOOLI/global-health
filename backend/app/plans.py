@@ -28,7 +28,7 @@ PLAN_CATALOGUE = {
             "en": "A manually issued key for modest research and integration experiments.",
             "fa": "کلید صادرشده توسط مدیر برای پژوهش و آزمایش یکپارچه‌سازی در مقیاس محدود.",
         },
-        "capabilities": ["public_read_api", "identified_usage"],
+        "capabilities": ["public_read_api"],
         "commercial_status": "not_a_paid_plan",
     },
     "academic": {
@@ -39,7 +39,7 @@ PLAN_CATALOGUE = {
             "en": "A manually issued research tier; institutional eligibility is reviewed by an operator.",
             "fa": "سطح پژوهشی با صدور دستی؛ شرایط دانشگاهی توسط مدیر بررسی می‌شود.",
         },
-        "capabilities": ["public_read_api", "identified_usage", "research_workflows"],
+        "capabilities": ["public_read_api"],
         "commercial_status": "pilot_only_no_billing",
     },
     "pro": {
@@ -50,7 +50,7 @@ PLAN_CATALOGUE = {
             "en": "A higher-throughput key issued by an operator for approved evaluation. This is not an active subscription.",
             "fa": "کلید با ظرفیت درخواست بالاتر برای ارزیابی تأییدشده؛ اشتراک پولی فعال نیست.",
         },
-        "capabilities": ["public_read_api", "identified_usage", "higher_rate_limit"],
+        "capabilities": ["public_read_api"],
         "commercial_status": "evaluation_only_no_billing",
     },
 }
