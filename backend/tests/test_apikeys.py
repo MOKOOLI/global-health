@@ -90,3 +90,18 @@ def test_public_plan_catalogue_matches_real_limits_and_disclaims_billing():
     assert plans["academic"]["issuance"] == "operator_issued"
     assert plans["pro"]["commercial_status"] == "evaluation_only_no_billing"
     assert catalogue["pricing"] is None
+
+
+def test_public_plans_endpoint_is_read_only_and_bilingual(client):
+    response = client.get("/api/plans")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["billing_enabled"] is False
+    assert payload["self_service_signup"] is False
+    assert payload["currency"] is None
+    assert payload["pricing"] is None
+    assert payload["disclaimer"]["en"]
+    assert payload["disclaimer"]["fa"]
+    assert {plan["id"] for plan in payload["plans"]} == set(apikeys.TIERS)
+    assert all(plan["label"]["en"] and plan["label"]["fa"] for plan in payload["plans"])
+    assert all(plan["capabilities"] == ["public_read_api"] for plan in payload["plans"])
