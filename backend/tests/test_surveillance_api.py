@@ -332,3 +332,37 @@ def test_series_detail_exposes_quality_aware_phase(client):
     assert detail["signal_eligible"] is False
     assert detail["signal_quality"]["reason"] == "synthetic_source"
     assert detail["assessment"]["signal_phase"] == "no_data"
+
+
+def test_signal_quality_uses_raw_source_values_not_smoothed_values(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        loaded = SV.load_disease(db, disease)
+        sd = loaded.series["BRA"]
+        original_y = sd.y
+        raw_observed = int(np.isfinite(sd.raw[-26:]).sum())
+        try:
+            sd.y = np.full_like(sd.y, np.nan)
+            quality = SV.signal_quality_at(sd, len(sd.y) - 1)
+        finally:
+            sd.y = original_y
+    assert quality["observed_weeks"] == raw_observed
+    assert quality["eligible"] is (raw_observed >= 8 and raw_observed / min(26, len(sd.raw)) >= 0.70)
+
+
+def test_signal_quality_at_is_causal_and_does_not_use_future_weeks(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        loaded = SV.load_disease(db, disease)
+        sd = loaded.series["BRA"]
+        original_raw = sd.raw
+        try:
+            sd.raw = np.asarray([1.0] * 8 + [np.nan] * (len(sd.y) - 8))
+            early = SV.signal_quality_at(sd, 6)
+            later = SV.signal_quality_at(sd, 7)
+        finally:
+            sd.raw = original_raw
+    assert early["eligible"] is False
+    assert early["observed_weeks"] == 7
+    assert later["eligible"] is True
+    assert later["observed_weeks"] == 8
