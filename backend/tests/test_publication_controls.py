@@ -51,3 +51,17 @@ def test_export_manifest_rejects_tampered_metadata():
     m=create_export_manifest(export_id="export-5",organization_id="org-1",publication=pub(),format="json",created_at="2027-01-02T10:00:00Z",content=b"{}",license_statuses=("verified",))
     with pytest.raises(ValueError,match="integrity"):
         validate_export_manifest(replace(m,content_size_bytes=999))
+
+def test_event_chain_rejects_cross_publication_duplicate_and_reversed_events():
+    first=create_publication_event(event_id="evt-a",organization_id="org-1",publication_id="pub-1",action=PublicationAction.PUBLISH,from_state=ReportState.DRAFT,to_state=ReportState.PUBLISHED,reason_code="initial",actor_id="editor-1",occurred_at="2027-01-01T10:00:00Z")
+    other=create_publication_event(event_id="evt-b",organization_id="org-1",publication_id="pub-2",action=PublicationAction.PUBLISH,from_state=ReportState.DRAFT,to_state=ReportState.PUBLISHED,reason_code="initial",actor_id="editor-1",occurred_at="2027-01-02T10:00:00Z",previous_event_sha256=first.event_sha256)
+    assert not verify_publication_event_chain((first,other))
+    assert not verify_publication_event_chain((first,first))
+    assert not verify_publication_event_chain((other,first))
+    assert not verify_publication_event_chain(())
+
+def test_export_rejects_string_license_input_and_invalid_format_type():
+    with pytest.raises(ValueError,match="iterable"):
+        create_export_manifest(export_id="export-x",organization_id="org-1",publication=pub(),format="json",created_at="2027-01-02T10:00:00Z",content=b"{}",license_statuses="verified")
+    with pytest.raises(ValueError,match="format"):
+        create_export_manifest(export_id="export-y",organization_id="org-1",publication=pub(),format=[],created_at="2027-01-02T10:00:00Z",content=b"{}",license_statuses=("verified",))
