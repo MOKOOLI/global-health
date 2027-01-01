@@ -441,7 +441,7 @@ def test_ops_surveillance_source_health_detects_coverage_gaps(client):
         with SessionLocal() as db:
             source = db.query(Source).filter_by(code=code).one_or_none()
             if source:
-                series_ids = list(db.query(SV.SurveillanceSeries.id).filter_by(source_id=source.id))
+                series_ids = [row[0] for row in db.query(SV.SurveillanceSeries.id).filter_by(source_id=source.id).all()]
                 if series_ids:
                     db.query(SV.SurveillanceWeekly).filter(
                         SV.SurveillanceWeekly.series_id.in_(series_ids)
