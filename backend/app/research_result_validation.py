@@ -43,6 +43,7 @@ class ResultEvidence:
     observed_weeks: int
     coverage_fraction: float
     window_weeks: int
+    surveillance_series: bool
     synthetic: bool
     imputed_weeks: int
     description: str
@@ -159,6 +160,8 @@ def _validate_evidence(item: ResultEvidence) -> None:
         raise ValueError("coverage_fraction must be between 0 and 1")
     if not isinstance(item.synthetic, bool):
         raise ValueError("synthetic must be boolean")
+    if not isinstance(item.surveillance_series, bool):
+        raise ValueError("surveillance_series must be boolean")
     if item.synthetic and item.evidence_kind != "synthetic":
         raise ValueError("synthetic provenance must be labelled synthetic")
     if item.evidence_kind == "synthetic" and not item.synthetic:
@@ -253,14 +256,16 @@ def validate_research_result(
         if item.synthetic:
             block("synthetic_evidence", f"evidence[{index}]",
                   "Synthetic evidence must not be represented as observed surveillance.")
-        if item.window_weeks == 26 and (
-            item.observed_weeks < 8 or item.coverage_fraction < 0.70
-        ):
-            block("insufficient_coverage", f"evidence[{index}]",
-                  "Surveillance eligibility requires at least 8 observed weeks and 70% coverage.")
-        if item.imputed_weeks:
-            block("imputed_observations", f"evidence[{index}]",
-                  "Imputed weeks cannot count toward surveillance eligibility.")
+        if item.surveillance_series:
+            if item.window_weeks != 26:
+                block("invalid_surveillance_window", f"evidence[{index}]",
+                      "Surveillance eligibility is evaluated over the trailing 26-week window.")
+            if item.observed_weeks < 8 or item.coverage_fraction < 0.70:
+                block("insufficient_coverage", f"evidence[{index}]",
+                      "Surveillance eligibility requires at least 8 observed weeks and 70% coverage.")
+            if item.imputed_weeks:
+                block("imputed_observations", f"evidence[{index}]",
+                      "Imputed weeks cannot count toward surveillance eligibility.")
         if item.evidence_kind in {"estimated", "modelled"} and not result.uncertainty_disclosure.strip():
             block("missing_uncertainty", "uncertainty_disclosure",
                   "Estimated or modelled evidence requires uncertainty disclosure.")
