@@ -129,7 +129,8 @@ def plans():
 
 @app.get("/api/licenses")
 def licenses():
-    from .licenses import LICENSES, METHOD
+    from .licenses import LICENSES, METHOD, commercial_readiness
 
-    return dict(sources=LICENSES, method=METHOD, tiers={k: v for k, v in apikeys.TIERS.items()},
+    sources = [dict(source, **commercial_readiness(source)) for source in LICENSES]
+    return dict(sources=sources, method=METHOD, tiers={k: v for k, v in apikeys.TIERS.items()},
                 disclaimer="Working register, not legal advice; entries with verified=false have not been checked against the provider's current terms.")

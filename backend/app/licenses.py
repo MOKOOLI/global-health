@@ -6,6 +6,9 @@ allow use inside a paid service: "yes" | "check" | "no_without_permission".
 """
 from __future__ import annotations
 
+from datetime import date
+from typing import Mapping, Any
+
 LICENSES = [
     dict(code="WHO_GHO", name="WHO Global Health Observatory", url="https://www.who.int/data/gho",
          license="CC BY-NC-SA 3.0 IGO (as we understand the WHO data terms)", commercial="check",
@@ -41,6 +44,33 @@ LICENSES = [
          note_en="We store only titles, dates and links, and link to the original.",
          note_fa="فقط عنوان، تاریخ و پیوند ذخیره می‌شود و به منبع اصلی لینک داده می‌شود.", verified=False),
 ]
+
+
+def commercial_readiness(source: Mapping[str, Any]) -> dict[str, Any]:
+    """Fail-closed gate for use of a source in a paid product.
+
+    A human must verify current terms and record an HTTPS terms URL, ISO review date,
+    and reviewer. A permissive-looking licence label alone is never sufficient.
+    """
+    blockers: list[str] = []
+    if source.get("verified") is not True:
+        blockers.append("terms_not_human_verified")
+    if source.get("commercial") != "yes":
+        blockers.append("commercial_permission_not_explicit")
+    terms_url = source.get("terms_url")
+    if not isinstance(terms_url, str) or not terms_url.startswith("https://"):
+        blockers.append("current_terms_url_missing")
+    reviewed_at = source.get("reviewed_at")
+    try:
+        date.fromisoformat(reviewed_at) if isinstance(reviewed_at, str) else None
+        if not isinstance(reviewed_at, str):
+            raise ValueError
+    except ValueError:
+        blockers.append("review_date_missing_or_invalid")
+    if not isinstance(source.get("reviewer"), str) or not source["reviewer"].strip():
+        blockers.append("reviewer_missing")
+    return {"commercial_eligible": not blockers, "commercial_blockers": blockers}
+
 
 METHOD = dict(
     en=[

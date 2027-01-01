@@ -153,3 +153,41 @@ def test_api_middleware_records_usage_without_exposing_metering_endpoint(client)
     assert snapshot["by_tier"]["anonymous"]["success"] == 1
     assert "/api/plans" in snapshot["by_route_template"]
     assert client.get("/api/usage").status_code == 404
+
+
+def test_commercial_license_gate_fails_closed_for_every_current_source(client):
+    payload = client.get("/api/licenses").json()
+    assert payload["sources"]
+    for source in payload["sources"]:
+        assert source["commercial_eligible"] is False
+        assert "terms_not_human_verified" in source["commercial_blockers"]
+        assert "current_terms_url_missing" in source["commercial_blockers"]
+        assert "reviewer_missing" in source["commercial_blockers"]
+    assert next(s for s in payload["sources"] if s["code"] == "WORLD_BANK")["commercial"] == "yes"
+
+
+def test_commercial_license_gate_requires_complete_human_review():
+    from app.licenses import commercial_readiness
+
+    candidate = {
+        "verified": True,
+        "commercial": "yes",
+        "terms_url": "https://provider.example/terms",
+        "reviewed_at": "2026-12-31",
+        "reviewer": "legal-review",
+    }
+    assert commercial_readiness(candidate) == {
+        "commercial_eligible": True,
+        "commercial_blockers": [],
+    }
+    for field, value in [
+        ("verified", False),
+        ("commercial", "check"),
+        ("terms_url", "http://provider.example/terms"),
+        ("reviewed_at", "31-12-2026"),
+        ("reviewer", "  "),
+    ]:
+        changed = {**candidate, field: value}
+        result = commercial_readiness(changed)
+        assert result["commercial_eligible"] is False
+        assert result["commercial_blockers"]
