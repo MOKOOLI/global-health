@@ -366,3 +366,29 @@ def test_signal_quality_at_is_causal_and_does_not_use_future_weeks(client):
     assert early["observed_weeks"] == 7
     assert later["eligible"] is True
     assert later["observed_weeks"] == 8
+
+
+def test_surveillance_and_board_signatures_detect_in_place_value_corrections(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        observation = db.query(SV.SurveillanceWeekly).join(
+            SV.SurveillanceSeries,
+            SV.SurveillanceSeries.id == SV.SurveillanceWeekly.series_id,
+        ).filter(SV.SurveillanceSeries.disease_id == disease.id).first()
+        original = observation.value
+        loaded_before = SV._signature(db, disease.id)
+        board_before = R._data_sig(db)
+        try:
+            observation.value = float(original) + 1.0
+            db.commit()
+            loaded_after = SV._signature(db, disease.id)
+            board_after = R._data_sig(db)
+        finally:
+            observation.value = original
+            db.commit()
+        loaded_restored = SV._signature(db, disease.id)
+        board_restored = R._data_sig(db)
+    assert loaded_before != loaded_after
+    assert board_before != board_after
+    assert loaded_restored == loaded_before
+    assert board_restored == board_before
