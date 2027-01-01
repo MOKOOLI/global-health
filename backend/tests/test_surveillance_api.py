@@ -400,3 +400,71 @@ def test_surveillance_and_board_signatures_detect_in_place_value_corrections(cli
     assert board_before != board_after
     assert loaded_restored == loaded_before
     assert board_restored == board_before
+
+
+def test_ops_surveillance_source_health_reports_provider_coverage(client):
+    response = client.get("/api/ops/surveillance-sources")
+    assert response.status_code == 200
+    payload = response.json()
+    test_source = next(source for source in payload["sources"] if source["code"] == "TEST")
+    assert test_source["series_count"] == 4
+    assert test_source["countries_count"] == 4
+    assert test_source["eligible_series"] == 4
+    assert test_source["ineligible_series"] == 0
+    assert test_source["trailing_coverage"] == 1.0
+    assert test_source["data_freshness_state"] == "stale"
+
+
+def test_ops_surveillance_source_health_detects_coverage_gaps(client):
+    code = "QUALITY_MONITOR_TEST"
+    sparse = {
+        "BRA": {
+            START + timedelta(days=7 * i): 10.0
+            for i in [*range(17), 25]
+        }
+    }
+    with SessionLocal() as db:
+        S.write_weekly(db, "mpox", code, sparse)
+    try:
+        response = client.get("/api/ops/surveillance-sources")
+        assert response.status_code == 200
+        source = next(item for item in response.json()["sources"] if item["code"] == code)
+        assert source["series_count"] == 1
+        assert source["observed_weeks"] == 18
+        assert source["expected_weeks"] == 26
+        assert source["trailing_coverage"] == pytest.approx(18 / 26)
+        assert source["eligible_series"] == 0
+        assert source["exclusion_reasons"]["coverage_below_70_percent"] == 1
+        assert source["series_with_gaps"] == 1
+        assert source["max_gap_weeks"] == 8
+    finally:
+        with SessionLocal() as db:
+            source = db.query(Source).filter_by(code=code).one_or_none()
+            if source:
+                series_ids = list(db.query(SV.SurveillanceSeries.id).filter_by(source_id=source.id))
+                if series_ids:
+                    db.query(SV.SurveillanceWeekly).filter(
+                        SV.SurveillanceWeekly.series_id.in_(series_ids)
+                    ).delete(synchronize_session=False)
+                    db.query(SV.SurveillanceSeries).filter(
+                        SV.SurveillanceSeries.id.in_(series_ids)
+                    ).delete(synchronize_session=False)
+                db.delete(source)
+                db.commit()
+
+
+def test_ops_surveillance_source_health_marks_synthetic_provider(client):
+    with SessionLocal() as db:
+        source = db.query(Source).filter_by(code="TEST").one()
+        original = source.is_synthetic
+        try:
+            source.is_synthetic = True
+            db.commit()
+            response = client.get("/api/ops/surveillance-sources")
+            item = next(row for row in response.json()["sources"] if row["code"] == "TEST")
+            assert item["source_quality_state"] == "synthetic"
+            assert item["eligible_series"] == 0
+            assert item["exclusion_reasons"]["synthetic_source"] == 4
+        finally:
+            source.is_synthetic = original
+            db.commit()
