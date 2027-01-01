@@ -162,3 +162,19 @@ def test_surveillance_cache_signature_tracks_source_provenance(client):
         restored = SV._signature(db, disease.id)
     assert before != after
     assert restored == before
+
+
+
+def test_real_provider_is_preferred_over_newer_synthetic_series(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        S.write_weekly(
+            db, "mpox", "SYNTH_TEST",
+            {"BRA": {START + timedelta(days=7 * (N + 5)): 999.0}},
+        )
+        synthetic = db.query(Source).filter_by(code="SYNTH_TEST").one()
+        synthetic.is_synthetic = True
+        db.commit()
+        loaded = SV.load_disease(db, disease)
+        assert loaded is not None
+        assert loaded.series["BRA"].source_code == "TEST"
