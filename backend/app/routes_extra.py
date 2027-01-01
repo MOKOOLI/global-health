@@ -111,6 +111,7 @@ def _surveillance_source_code(job: str) -> str | None:
         "surv_who_covid": "WHO_COVID",
         "surv_delphi_fluview": "CDC_FLUVIEW",
         "surv_cdc_nndss": "CDC_NNDSS",
+        "surv_csv": "CSV_WEEKLY",
     }.get(job)
 
 
@@ -123,6 +124,19 @@ def _feed_freshness_policy(job: str) -> tuple[str, int | None]:
     if job.startswith("surv_") or job.startswith("live:"):
         return "surveillance", 24 * 10
     return "unclassified", None
+
+
+def _observation_freshness(latest_observation, now: datetime, expected_hours: int | None,
+                            source_code: str | None) -> tuple[int | None, str]:
+    """Classify the age of the data itself, independently from the last ETL attempt."""
+    if latest_observation is None:
+        return None, "no_observations" if source_code else "not_applicable"
+    age_days = (now.date() - latest_observation).days
+    if age_days < 0:
+        return age_days, "future_dated"
+    if expected_hours is None:
+        return age_days, "unclassified"
+    return age_days, "stale" if age_days * 24 > expected_hours else "fresh"
 
 
 @router.get("/health/sources")
@@ -146,6 +160,9 @@ def source_health(db: Session = Depends(get_db)):
                 .join(Source, SurveillanceSeries.source_id == Source.id)
                 .where(Source.code == source_code)
             )
+        observation_age_days, data_freshness = _observation_freshness(
+            latest_observation, now, expected_hours, source_code
+        )
         if not ok:
             state = "failed" if last and last.status == "failed" else "never_succeeded"
         elif last and last.status == "failed" and last.id > ok.id:
@@ -159,6 +176,8 @@ def source_health(db: Session = Depends(get_db)):
         out.append(dict(
             job=job, feed_class=feed_class, freshness_state=state,
             latest_observation_date=latest_observation.isoformat() if latest_observation else None,
+            observation_age_days=observation_age_days,
+            data_freshness_state=data_freshness,
             expected_interval_hours=expected_hours, last_status=last.status if last else "unknown",
             last_attempt=last.started_at.isoformat() if last and last.started_at else None,
             last_ok=ok.finished_at.isoformat() if ok and ok.finished_at else None,
@@ -168,6 +187,12 @@ def source_health(db: Session = Depends(get_db)):
             age_hours=age_hours,
         ))
     return dict(jobs=sorted(out, key=lambda r: r["job"]), time=now.isoformat())
+
+
+@router.get("/health/live")
+def live():
+    """Liveness probe: process is serving requests; independent of database state."""
+    return {"status": "alive"}
 
 
 @router.get("/health/ready")

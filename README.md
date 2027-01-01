@@ -61,6 +61,8 @@ docker compose exec ollama ollama pull qwen2.5:7b
 
 ## Loading real data
 
+Before scheduling ingestion, validate the manifest without opening a database connection: `python -m etl.run validate-feeds`.
+
 1. **Reference:** `python -m etl.run reference`
 2. **WHO GHO:** `python -m etl.run who`
    Indicator codes are *verified at load time*: the ETL fetches each code's official name and requires the
@@ -117,9 +119,9 @@ shows level flicker; a country with a near-zero baseline can show a huge "ratio"
 have not been run against the live services from the development sandbox; the Delphi connector uses the legacy
 endpoint and may need migrating.
 
-**Upgrading an existing SQLite DB:** the new `country.who_region` column is not added automatically
-(`create_all` does not alter tables). Delete the DB file and rerun `reference`, or `ALTER TABLE country ADD COLUMN who_region VARCHAR(8)`
-and rerun `reference`.
+**Database schema upgrades:** Alembic is now the explicit, versioned migration mechanism. From `backend/`, inspect revisions with `python -m etl.run db-history`, inspect the applied revision with `python -m etl.run db-current`, apply reviewed migrations with `python -m etl.run db-upgrade`, and check model drift with `python -m etl.run db-check`. API startup does not automatically run Alembic. The legacy `create_all` startup path remains for compatibility; do not treat it as a schema migration. For an existing database, take a backup, compare the live schema with models, and test migration on a disposable clone before running an upgrade. The initial baseline creates missing tables but does not alter existing table definitions; never stamp a database blindly.
+
+**Backup and restore:** `scripts/backup.sh` writes a compressed PostgreSQL dump and SHA-256 sidecar. Verify it offline with `scripts/verify-backup.sh path/to/backup.sql.gz`. A restore drill must target an empty disposable database and requires both `ALLOW_DATABASE_RESTORE=YES` and an exact `RESTORE_CONFIRM_DATABASE` name; see [Database operations](docs/DATABASE_OPERATIONS.md). No production restore is implied by these scripts.
 
 ## Smart search (`/{locale}/ask`, `GET /api/ask?q=`)
 

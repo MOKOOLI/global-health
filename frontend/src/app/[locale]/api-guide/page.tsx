@@ -51,6 +51,9 @@ export default async function ApiGuide({ params }: { params: Promise<{ locale: s
     <p>{fa
       ? "این مسیر فراداده بسته داده و آدرس خروجی CSV را برمی‌گرداند. برای انتشار، روش، مجوز و منبع اصلی را نیز ذکر کنید."
       : "This endpoint returns dataset package metadata and a CSV resource path. Cite the original source, licence and methodology when publishing."}</p>
+    <h2>{fa ? "کاتالوگ عمومی سطوح API" : "Public API access catalogue"}</h2>
+    <p>{fa ? "برای مشاهده سقف واقعی هر سطح، روش صدور کلید و وضعیت پرداخت، مسیر زیر را بخوانید. این سطوح اشتراک پولی نیستند و فعلاً پرداخت یا ثبت‌نام خودکار فعال نیست." : "Inspect the actual request ceiling, key issuance method and billing status for each access profile below. These are not paid subscriptions; billing and self-service signup are currently disabled."}</p>
+    <p><code>/api/plans</code></p>
     <h2>{fa ? "محدودیت نرخ درخواست و کلید API" : "Rate limits and API keys"}</h2>
     <p>{fa ? "سقف فعلی هر دقیقه: ناشناس ۱۲۰، رایگان ۲۴۰، دانشگاهی ۶۰۰ و حرفه‌ای ۲۴۰۰ درخواست. کلید صادرشده را در هدر X-API-Key ارسال کنید. ثبت‌نام عمومی خودکار برای دریافت کلید فعال نیست؛ کلیدها توسط مدیر سامانه صادر می‌شوند. پاسخ‌ها هدرهای X-RateLimit-Limit و X-RateLimit-Remaining دارند و درخواست محدودشده پاسخ ۴۲۹ و Retry-After دریافت می‌کند." : "Current per-minute tiers: anonymous 120, free 240, academic 600 and pro 2,400 requests. Send an issued key in the X-API-Key header. There is no public self-service key signup; operators issue keys. Responses include X-RateLimit-Limit and X-RateLimit-Remaining; throttled requests return HTTP 429 and Retry-After."}</p>
     <p><a href={fa ? "/fa/methodology" : "/en/methodology"}>{fa ? "روش‌شناسی و راهنمای استناد" : "Methods and citation guidance"}</a></p>

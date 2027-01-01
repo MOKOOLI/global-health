@@ -67,8 +67,18 @@ _BOARD_TTL = 300.0   # seconds; the underlying data change at most weekly
 
 def _data_sig(db: Session) -> tuple:
     from sqlalchemy import func
-    from .models import SurveillanceWeekly  # noqa: PLC0415
-    return tuple(db.execute(select(func.count(), func.max(SurveillanceWeekly.week_start))).one())
+    from .models import Source, SurveillanceSeries, SurveillanceWeekly  # noqa: PLC0415
+    weekly = tuple(db.execute(select(
+        func.count(), func.max(SurveillanceWeekly.week_start), func.max(SurveillanceWeekly.id),
+        func.sum(SurveillanceWeekly.value), func.sum(SurveillanceWeekly.value * SurveillanceWeekly.value),
+    )).one())
+    provenance = tuple(db.execute(
+        select(SurveillanceSeries.disease_id, SurveillanceSeries.country_iso3,
+               SurveillanceSeries.source_id, Source.is_synthetic)
+        .join(Source, Source.id == SurveillanceSeries.source_id)
+        .order_by(SurveillanceSeries.disease_id, SurveillanceSeries.country_iso3, SurveillanceSeries.source_id)
+    ).all())
+    return weekly, provenance
 
 
 @router.get("/board")
@@ -99,7 +109,8 @@ def _board_rows(lang: str, db: Session) -> list:
         end = SV.dataset_as_of(L)
         st = SV.statuses(L, end, lang)
         p = SV.pattern(st)
-        top = sorted([r for r in st if not r["stale"] and r["score"] > 0], key=lambda r: -r["score"])[:5]
+        top = sorted([r for r in st if not r["stale"] and r["signal_eligible"] and r["score"] > 0],
+                      key=lambda r: -r["score"])[:5]
         rows.append(dict(
             slug=d.slug, name=d.name_fa if lang == "fa" else d.name_en, as_of=end.isoformat(),
             weeks_behind_today=SV.weeks_behind_today(end), pattern=_pattern_out(p),
@@ -151,6 +162,32 @@ def replay(slug: str, db: Session = Depends(get_db)):
     return dict(disease=slug, timeline=SV.replay(L))
 
 
+_QUALITY_AUDIT: dict[tuple, dict] = {}
+
+
+@router.get("/{slug}/quality-backtest")
+def quality_backtest(slug: str, step: int = 4, db: Session = Depends(get_db)):
+    """Historical sensitivity audit of surveillance patterns before/after quality gating.
+
+    Changes are not false-positive counts: independent outbreak ground truth is not available.
+    """
+    L = _loaded(db, slug)
+    step = min(max(step, 1), 52)
+    key = (slug, step, _data_sig(db))
+    hit = _QUALITY_AUDIT.get(key)
+    if hit is not None:
+        return hit
+    with _BOARD_LOCK:
+        hit = _QUALITY_AUDIT.get(key)
+        if hit is not None:
+            return hit
+        result = dict(disease=slug, **SV.quality_backtest(L, step=step))
+        if len(_QUALITY_AUDIT) > 8:
+            _QUALITY_AUDIT.clear()
+        _QUALITY_AUDIT[key] = result
+        return result
+
+
 _FRAMES: dict[tuple, dict] = {}
 
 
@@ -159,7 +196,8 @@ def frames(slug: str, step: int = 2, lang: str = "en", db: Session = Depends(get
     """Whole-history replay as compact frames for the animated map (cached per data signature)."""
     L = _loaded(db, slug)
     step = min(max(step, 1), 8)
-    sig = (slug, step, len(L.series), SV.dataset_as_of(L))
+    sig = (slug, step, len(L.series), SV.dataset_as_of(L),
+           tuple(sorted((sd.source_code, sd.source_synthetic) for sd in L.series.values())))
     if sig not in _FRAMES:
         if len(_FRAMES) > 16:
             _FRAMES.clear()

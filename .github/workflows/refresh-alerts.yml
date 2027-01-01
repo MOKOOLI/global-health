@@ -17,6 +17,11 @@ concurrency:
   group: refresh-official-alerts
   cancel-in-progress: false
 
+
+# Least-privilege token: workflows only read repository contents.
+permissions:
+  contents: read
+
 jobs:
   refresh-alerts:
     runs-on: ubuntu-latest

@@ -46,13 +46,14 @@ def fetch_rows(code: str) -> list[dict]:
 
 
 def parse_rows(raw: list[dict], quality: str, dim2: str | None = None) -> list[dict]:
-    """dim2: the one age-group value to accept when the indicator is published by age group (all other values are skipped)."""
+    """Parse country-year GHO rows without coercing malformed dimensions or numeric values."""
+    import math
+    import re
+
     rows = []
     for r in raw:
         if r.get("TimeDimType") != "YEAR" or r.get("NumericValue") is None:
             continue
-        # We only keep total / by-sex breakdowns here. Rows with other dimensions
-        # (age group, residence, wealth quintile...) are skipped to avoid mixing strata.
         dim1 = r.get("Dim1")
         if dim1 is not None and dim1 not in SEX_MAP:
             continue
@@ -63,18 +64,36 @@ def parse_rows(raw: list[dict], quality: str, dim2: str | None = None) -> list[d
                 continue
         elif r.get("Dim2") != dim2:
             continue
-        rows.append(
-            dict(
-                country_iso3=r["SpatialDim"],
-                year=int(r["TimeDim"]),
-                sex=SEX_MAP.get(dim1, "ALL"),
-                age_group="ALL",
-                value=float(r["NumericValue"]),
-                low=r.get("Low"),
-                high=r.get("High"),
-                data_quality=quality,
-            )
-        )
+        iso3 = r.get("SpatialDim")
+        if not isinstance(iso3, str) or not re.fullmatch(r"[A-Z]{3}", iso3):
+            continue
+        try:
+            year_number = float(r.get("TimeDim"))
+            value = float(r["NumericValue"])
+            low = float(r["Low"]) if r.get("Low") not in (None, "") else None
+            high = float(r["High"]) if r.get("High") not in (None, "") else None
+        except (TypeError, ValueError, OverflowError):
+            continue
+        if not math.isfinite(year_number) or not year_number.is_integer() or not 1800 <= year_number <= 2100:
+            continue
+        if not math.isfinite(value):
+            continue
+        if ((low is not None and not math.isfinite(low))
+                or (high is not None and not math.isfinite(high))
+                or (low is not None and high is not None and low > high)
+                or (low is not None and low > value)
+                or (high is not None and high < value)):
+            continue
+        rows.append(dict(
+            country_iso3=iso3,
+            year=int(year_number),
+            sex=SEX_MAP.get(dim1, "ALL"),
+            age_group="ALL",
+            value=value,
+            low=low,
+            high=high,
+            data_quality=quality,
+        ))
     return rows
 
 
@@ -83,6 +102,8 @@ def load_who(db: Session, only: str | None = None) -> dict:
     countries = {c for c in db.scalars(select(Country.iso3))}
     diseases = {d.slug: d for d in db.scalars(select(Disease))}
     report: dict = {"loaded": [], "skipped": []}
+    fetched_rows = parsed_rows = rejected_rows = inserted_rows = updated_rows = duplicate_rows = unchanged_rows = 0
+    latest_observation_year = None
 
     with Run(db, "who_gho") as run:
         for cfg in WHO_INDICATORS:
@@ -96,7 +117,16 @@ def load_who(db: Session, only: str | None = None) -> dict:
                 )
                 continue
             disease = diseases.get(cfg["disease"]) if cfg["disease"] else None
-            rows = [r for r in parse_rows(fetch_rows(code), cfg["quality"], cfg.get("dim2")) if r["country_iso3"] in countries]  # download first
+            raw_rows = fetch_rows(code)
+            fetched_rows += len(raw_rows)
+            parsed_all = parse_rows(raw_rows, cfg["quality"], cfg.get("dim2"))
+            rows = [r for r in parsed_all if r["country_iso3"] in countries]
+            parsed_rows += len(rows)
+            rejected_rows += len(raw_rows) - len(rows)
+            if rows:
+                latest_observation_year = max(
+                    latest_observation_year or 0, max(row["year"] for row in rows)
+                )
 
             def write(cfg=cfg, code=code, name=name, disease=disease, rows=rows):
                 ind = upsert_indicator(
@@ -113,10 +143,35 @@ def load_who(db: Session, only: str | None = None) -> dict:
                     higher_is_worse=cfg.get("higher_is_worse", True),
                 )
                 db.commit()
-                return upsert_observations(db, ind.id, rows)
+                write_metrics = {}
+                count = upsert_observations(db, ind.id, rows, metrics=write_metrics)
+                return count, write_metrics
 
-            n = with_retry(db, write)
+            n, write_metrics = with_retry(db, write)
+            inserted_rows += write_metrics.get("inserted_rows", 0)
+            updated_rows += write_metrics.get("updated_rows", 0)
+            duplicate_rows += write_metrics.get("duplicate_rows", 0)
+            unchanged_rows += write_metrics.get("unchanged_rows", 0)
             run.rows += n
             report["loaded"].append(dict(slug=cfg["slug"], code=code, rows=n))
             db.commit()
+        report.update(
+            rows=run.rows,
+            inserted_rows=inserted_rows,
+            updated_rows=updated_rows,
+            duplicate_rows=duplicate_rows,
+            unchanged_rows=unchanged_rows,
+            rejected_rows=rejected_rows,
+        )
+        run.record(
+            fetched_rows=fetched_rows,
+            parsed_rows=parsed_rows,
+            rejected_rows=rejected_rows,
+            inserted_rows=inserted_rows,
+            updated_rows=updated_rows,
+            duplicate_rows=duplicate_rows,
+            unchanged_rows=unchanged_rows,
+            skipped_rows=len(report["skipped"]),
+            source_observed_at=str(latest_observation_year) if latest_observation_year else None,
+        )
     return report

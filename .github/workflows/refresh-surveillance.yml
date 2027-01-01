@@ -17,6 +17,11 @@ concurrency:
   group: refresh-surveillance-datasets
   cancel-in-progress: false
 
+
+# Least-privilege token: workflows only read repository contents.
+permissions:
+  contents: read
+
 jobs:
   refresh-surveillance:
     runs-on: ubuntu-latest

@@ -8,6 +8,7 @@
   python -m etl.run annual file.csv --disease breast-cancer ...   # any annual indicator CSV, you name the columns
   python -m etl.run snapshot --out dir     # versioned CSV + datapackage.json + SHA256SUMS for Zenodo/DOI
   python -m etl.run live [--only name]   # refresh every feed in etl/live_feeds.json (scheduler entry point)
+  python -m etl.run provider-contracts  # offline provider contract inventory; no DB or network
   python -m etl.run apikey create --owner x@y.org --tier free|academic|pro  (or revoke --prefix gha_xxxx)
   python -m etl.run demo                 # SYNTHETIC data for development only
   python -m etl.run replay <disease>     # back-test: when would the engine have warned?
@@ -64,11 +65,63 @@ def main() -> None:
     sn.add_argument("--out", required=True); sn.add_argument("--include-restricted", action="store_true")
     lv = sub.add_parser("live")
     lv.add_argument("--only", action="append", default=[], help="feed name (repeatable)")
+    vf = sub.add_parser("validate-feeds", help="validate live feed configuration without connecting to the database")
+    vf.add_argument("--path", help="optional feed manifest JSON path (default: etl/live_feeds.json)")
+    pc = sub.add_parser("provider-contracts", help="print offline provider adapter contracts without DB/network access")
+    pc.add_argument("--path", help="optional feed manifest JSON path (default: etl/live_feeds.json)")
+    sub.add_parser("db-upgrade", help="apply reviewed Alembic migrations to head")
+    sub.add_parser("db-current", help="show the current Alembic database revision")
+    sub.add_parser("db-history", help="show available Alembic revisions")
+    sub.add_parser("db-check", help="compare database schema with SQLAlchemy metadata")
     ak = sub.add_parser("apikey")
     ak.add_argument("action", choices=["create", "revoke"])
     ak.add_argument("--owner"); ak.add_argument("--tier", default="free"); ak.add_argument("--prefix")
     sub.add_parser("demo")
     args = p.parse_args()
+
+    if args.cmd == "provider-contracts":
+        from pathlib import Path
+        from etl.live import FEEDS
+        from etl.contracts import provider_contract_report
+
+        path = Path(args.path) if args.path else FEEDS
+        report = provider_contract_report(json.loads(path.read_text(encoding="utf-8")))
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+
+    if args.cmd == "validate-feeds":
+        from pathlib import Path
+        from etl.live import FEEDS, validate_feeds
+
+        path = Path(args.path) if args.path else FEEDS
+        validated = validate_feeds(json.loads(path.read_text(encoding="utf-8")))
+        print(json.dumps({
+            "manifest": str(path),
+            "total": len(validated),
+            "enabled": [f["name"] for f in validated if f.get("enabled", True)],
+            "disabled": [f["name"] for f in validated if not f.get("enabled", True)],
+            "status": "valid",
+        }, indent=2, ensure_ascii=False))
+        return
+
+    if args.cmd in ("db-upgrade", "db-current", "db-history", "db-check"):
+        from alembic import command
+        from alembic.config import Config
+        from app.config import settings
+        from pathlib import Path
+
+        config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+        # ConfigParser treats percent signs as interpolation tokens.
+        config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+        if args.cmd == "db-upgrade":
+            command.upgrade(config, "head")
+        elif args.cmd == "db-current":
+            command.current(config, verbose=True)
+        elif args.cmd == "db-history":
+            command.history(config, verbose=True)
+        else:
+            command.check(config)
+        return
 
     init_db()
     if args.cmd == "surv" and args.kind == "cdc-inspect":

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import Response
@@ -68,7 +68,7 @@ def signals_atom(min_level: str = "watch", disease: str | None = None, lang: str
     updated = max([i["updated"] for i in items], default=now)
     body = "".join(
         f"<entry><id>{escape(i['id'])}</id><title>{escape(i['title'])}</title><updated>{i['updated']}</updated>"
-        f"<link href=\"{escape(i['url'])}\"/><summary>{escape(i['summary'])}</summary></entry>" for i in items)
+        f"<link href={quoteattr(i['url'])}/><summary>{escape(i['summary'])}</summary></entry>" for i in items)
     xml = (f"<?xml version=\"1.0\" encoding=\"utf-8\"?><feed xmlns=\"http://www.w3.org/2005/Atom\" xml:lang=\"{lang}\">"
            f"<id>tag:globalhealthatlas:signals</id><title>Global Health Atlas: outbreak signals</title>"
            f"<subtitle>{escape(NOTE[lang])}</subtitle><updated>{updated}</updated>{body}</feed>")

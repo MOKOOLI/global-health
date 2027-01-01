@@ -3,6 +3,11 @@ on:
   schedule:
     - cron: "*/30 * * * *"
   workflow_dispatch:
+
+# Least-privilege token: workflows only read repository contents.
+permissions:
+  contents: read
+
 jobs:
   ping:
     runs-on: ubuntu-latest
