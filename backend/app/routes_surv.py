@@ -68,7 +68,10 @@ _BOARD_TTL = 300.0   # seconds; the underlying data change at most weekly
 def _data_sig(db: Session) -> tuple:
     from sqlalchemy import func
     from .models import Source, SurveillanceSeries, SurveillanceWeekly  # noqa: PLC0415
-    weekly = tuple(db.execute(select(func.count(), func.max(SurveillanceWeekly.week_start))).one())
+    weekly = tuple(db.execute(select(
+        func.count(), func.max(SurveillanceWeekly.week_start), func.max(SurveillanceWeekly.id),
+        func.sum(SurveillanceWeekly.value), func.sum(SurveillanceWeekly.value * SurveillanceWeekly.value),
+    ).one())
     provenance = tuple(db.execute(
         select(SurveillanceSeries.disease_id, SurveillanceSeries.country_iso3,
                SurveillanceSeries.source_id, Source.is_synthetic)
