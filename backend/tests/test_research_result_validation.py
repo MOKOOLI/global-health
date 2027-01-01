@@ -55,6 +55,7 @@ def result(job, **overrides):
         dataset_snapshot_sha256=job.spec.dataset_snapshot_sha256,
         methodology_sha256=job.spec.methodology_sha256,
         parameters_sha256=job.spec.parameters_sha256, result_sha256=job.result_sha256,
+        output_manifest_sha256=output_manifest_digest((output(),)),
         generated_at="2027-01-01T10:03:00Z", claim_scope=ClaimScope.DESCRIPTIVE,
         locale="en", summary="Descriptive summary of reported observations.",
         methodology_disclosure="Weekly aggregation and quality checks were applied.",
