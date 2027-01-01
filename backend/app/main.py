@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
 from . import apikeys
 from .plans import public_plan_catalogue
+from .usage import UsageMeter
 from .db import SessionLocal, init_db
 from .routes import router
 from .routes_extra import router as extra_router
@@ -40,6 +41,7 @@ app.add_middleware(
     expose_headers=["X-RateLimit-Limit", "X-RateLimit-Remaining", "Retry-After"],
 )
 limiter = apikeys.make_limiter(settings.redis_url)
+usage_meter = UsageMeter()
 
 
 def _client_ip(request: Request) -> str:
@@ -61,14 +63,19 @@ async def rate_limit(request: Request, call_next):
         with SessionLocal() as db:
             found = apikeys.lookup_tier(db, key)
         if found is None:
+            usage_meter.record("invalid_key", request.method, "unmatched", 401)
             return JSONResponse({"detail": "Invalid or revoked API key"}, status_code=401)
         tier, ident = found, "key:" + apikeys.hash_key(key)
     limit = apikeys.TIERS[tier]
     ok, remaining, retry = limiter.check(ident, limit)
     if not ok:
+        usage_meter.record(tier, request.method, "unmatched", 429)
         return JSONResponse({"detail": f"Rate limit exceeded ({limit}/min for tier {tier})"}, status_code=429,
                             headers={"Retry-After": str(retry), "X-RateLimit-Limit": str(limit), "X-RateLimit-Remaining": "0"})
     resp = await call_next(request)
+    route = request.scope.get("route")
+    route_template = getattr(route, "path", "unmatched")
+    usage_meter.record(tier, request.method, route_template, resp.status_code)
     resp.headers["X-RateLimit-Limit"] = str(limit)
     resp.headers["X-RateLimit-Remaining"] = str(remaining)
     return resp
