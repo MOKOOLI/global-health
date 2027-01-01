@@ -48,8 +48,11 @@ def _append(db, event_id, org="org-a", occurred_at=None):
 
 
 def test_append_requires_preprovisioned_chain(db):
+    assert not verify_persisted_chain(db, "org-a")
     with pytest.raises(AuditChainNotInitialized):
         _append(db, "evt-1")
+    initialize_chain(db, "org-a")
+    assert verify_persisted_chain(db, "org-a")
 
 
 def test_persisted_chain_advances_sequence_and_verifies_head(db):
