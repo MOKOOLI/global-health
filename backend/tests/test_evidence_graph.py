@@ -16,12 +16,12 @@ def node(node_id, kind, **kw):
     return GraphNode(node_id=node_id, kind=kind, **values)
 
 
-def evidence(node_id, polarity, **kw):
+def evidence(node_id, default_polarity, **kw):
     values = dict(
         evidence_kind=EvidenceKind.REPORTED, source_id="source-a",
         claim_key="vaccination reduces hospitalization", population="adults",
         geography="country-x", period="2025", outcome="hospitalization",
-        measure="risk_ratio", unit="ratio", polarity=polarity,
+        measure="risk_ratio", unit="ratio", polarity=default_polarity,
     )
     values.update(kw)
     return node(node_id, NodeKind.EVIDENCE, **values)
