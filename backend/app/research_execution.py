@@ -174,7 +174,11 @@ def create_job(*, job_id: str, organization_id: str, artifact_id: str,
         parameters_sha256=parameters_sha256, resource_limits=resource_limits,
         created_at=created, idempotency_key=idempotency_key,
     )
-    spec = JobSpec(job_id, organization_id, artifact_id, artifact_version,\n                   dataset_snapshot_sha256, methodology_sha256, code_revision,\n                   parameters_sha256, resource_limits, created, idempotency_key, _hash(payload))
+    spec = JobSpec(
+        job_id, organization_id, artifact_id, artifact_version,
+        dataset_snapshot_sha256, methodology_sha256, code_revision,
+        parameters_sha256, resource_limits, created, idempotency_key, _hash(payload),
+    )
     return ExecutionJob(spec, JobState.QUEUED, 0, max_attempts, created, created, created)
 
 
