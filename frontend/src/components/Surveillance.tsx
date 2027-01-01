@@ -46,7 +46,7 @@ export default function Surveillance() {
   const trendName = (t: string) => (T as Record<string, string>)[t] ?? t;
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
-    st?.rows.forEach((r) => { const k = r.stale ? "no_data" : r.phase; c[k] = (c[k] ?? 0) + 1; });
+    st?.rows.forEach((r) => { const k = r.stale || !r.signal_eligible ? "no_data" : r.phase; c[k] = (c[k] ?? 0) + 1; });
     return c;
   }, [st]);
 
@@ -97,7 +97,7 @@ export default function Surveillance() {
 
       <div className="surv-grid">
         <div>
-          {st && <PhaseMap rows={st.rows} selected={iso} onSelect={setIso} ariaLabel={T.mapLabel}
+          {st && <PhaseMap rows={st.rows.map((r) => r.signal_eligible ? r : { ...r, phase: "no_data" as const })} selected={iso} onSelect={setIso} ariaLabel={T.mapLabel}
             phaseLabel={(r) => `${r.stale ? phaseName("no_data") : phaseName(r.phase)} · ${trendName(r.trend)}`} />}
           <ul className="legend">
             {PHASE_ORDER.map((p) => counts[p] ? (
