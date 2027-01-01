@@ -50,6 +50,16 @@ type EtlRun = {
   rows_written: number;
   metrics: EtlMetrics;
 };
+type SurveillanceSource = {
+  code: string; name: string; url: string | null; license: string | null; is_synthetic: boolean;
+  source_quality_state: string; data_freshness_state: string; latest_observation_date: string | null;
+  first_observation_date: string | null; observation_age_days: number | null;
+  countries_count: number; diseases_count: number; series_count: number; observations: number;
+  observed_weeks: number; expected_weeks: number; trailing_coverage: number;
+  eligible_series: number; ineligible_series: number; exclusion_reasons: Record<string, number>;
+  series_with_gaps: number; max_gap_weeks: number; last_attempt_status: string | null;
+  last_attempt_at: string | null; last_success_at: string | null;
+};
 type Summary = {
   generated_at: string;
   database: string;
@@ -70,6 +80,23 @@ const labels = {
     ready: "Ready",
     counts: ["Countries", "Diseases", "Indicators", "Observations", "Sources", "WHO notices"],
     feeds: "Data source freshness",
+    sourceIntegrity: "Surveillance provider integrity",
+    provenance: "Provenance",
+    synthetic: "Synthetic",
+    real: "Reported provider",
+    qualityState: "Quality gate",
+    coverage: "Trailing 26-week coverage",
+    eligibleSeries: "Eligible series",
+    ineligibleSeries: "Excluded series",
+    gaps: "Series with gaps",
+    maxGap: "Longest gap (weeks)",
+    sourceFreshness: "Observation freshness",
+    noObservations: "No observations",
+    futureDated: "Future-dated",
+    mixed: "Mixed quality",
+    insufficient: "Insufficient",
+    sourceEligible: "Eligible",
+    syntheticSource: "Synthetic / demo",
     source: "Feed",
     status: "Last attempt",
     freshness: "Ingestion freshness",
@@ -125,6 +152,23 @@ const labels = {
     ready: "آماده",
     counts: ["کشورها", "بیماری‌ها", "شاخص‌ها", "مشاهدات", "منابع", "اطلاعیه‌های WHO"],
     feeds: "تازگی و وضعیت منابع داده",
+    sourceIntegrity: "سلامت و اعتبار منابع پایش",
+    provenance: "ماهیت منبع",
+    synthetic: "آزمایشی",
+    real: "منبع گزارش‌دهنده",
+    qualityState: "وضعیت فیلتر کیفیت",
+    coverage: "پوشش ۲۶ هفته اخیر",
+    eligibleSeries: "سری واجد شرایط",
+    ineligibleSeries: "سری حذف‌شده",
+    gaps: "سری دارای شکاف",
+    maxGap: "طولانی‌ترین شکاف (هفته)",
+    sourceFreshness: "تازگی مشاهدات",
+    noObservations: "بدون مشاهده",
+    futureDated: "دارای تاریخ آینده",
+    mixed: "کیفیت ترکیبی",
+    insufficient: "ناکافی",
+    sourceEligible: "واجد شرایط",
+    syntheticSource: "آزمایشی / مصنوعی",
     source: "فرایند دریافت",
     status: "آخرین تلاش",
     freshness: "تازگی دریافت",
@@ -180,6 +224,7 @@ export default function OperationsPage() {
   const t = fa ? labels.fa : labels.en;
   const [data, setData] = useState<Summary | null>(null);
   const [runs, setRuns] = useState<EtlRun[]>([]);
+  const [surveillanceSources, setSurveillanceSources] = useState<SurveillanceSource[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -191,13 +236,18 @@ export default function OperationsPage() {
     Promise.all([
       fetch(`/api/ops/summary?lang=${fa ? "fa" : "en"}`, { cache: "no-store" }),
       fetch("/api/ops/etl-runs?limit=20", { cache: "no-store" }),
+      fetch("/api/ops/surveillance-sources", { cache: "no-store" }),
     ])
-      .then(async ([summaryResponse, runsResponse]) => {
-        if (!summaryResponse.ok || !runsResponse.ok) throw new Error("Operations data unavailable");
-        return Promise.all([summaryResponse.json() as Promise<Summary>, runsResponse.json() as Promise<{ runs: EtlRun[] }>]);
+      .then(async ([summaryResponse, runsResponse, sourcesResponse]) => {
+        if (!summaryResponse.ok || !runsResponse.ok || !sourcesResponse.ok) throw new Error("Operations data unavailable");
+        return Promise.all([
+          summaryResponse.json() as Promise<Summary>,
+          runsResponse.json() as Promise<{ runs: EtlRun[] }>,
+          sourcesResponse.json() as Promise<{ sources: SurveillanceSource[] }>,
+        ]);
       })
-      .then(([summary, history]) => {
-        if (active) { setData(summary); setRuns(history.runs); }
+      .then(([summary, history, sourceHealth]) => {
+        if (active) { setData(summary); setRuns(history.runs); setSurveillanceSources(sourceHealth.sources); }
       })
       .catch(() => { if (active) setError(t.error); })
       .finally(() => { if (active) setLoading(false); });
@@ -207,7 +257,8 @@ export default function OperationsPage() {
   const date = (value: string | null) => value ? new Intl.DateTimeFormat(fa ? "fa-IR" : "en", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(new Date(value)) : "—";
   const number = (value: number | null | undefined) => value == null ? "—" : new Intl.NumberFormat(fa ? "fa-IR" : "en").format(value);
   const status = (value: string) => value === "ok" ? t.ok : value === "failed" ? t.failed : value === "disabled" ? t.disabled : value;
-  const freshness = (value?: string) => value === "fresh" ? t.fresh : value === "stale" ? t.stale : value === "failed" ? t.failed : value === "never_succeeded" ? t.never : t.unclassified;
+  const freshness = (value?: string) => value === "fresh" ? t.fresh : value === "stale" ? t.stale : value === "failed" ? t.failed : value === "never_succeeded" ? t.never : value === "no_observations" ? t.noObservations : value === "future_dated" ? t.futureDated : t.unclassified;
+  const qualityState = (value: string) => value === "eligible" ? t.sourceEligible : value === "synthetic" ? t.syntheticSource : value === "mixed" ? t.mixed : value === "no_observations" ? t.noObservations : t.insufficient;
 
   return (
     <main className="page shell atlas-ops" aria-labelledby="ops-title">
@@ -248,6 +299,32 @@ export default function OperationsPage() {
               </tr>)}</tbody>
             </table>
           </div>
+        </section>
+
+        <section className="ops-section" aria-labelledby="ops-source-integrity">
+          <div className="ops-section-heading"><h2 id="ops-source-integrity">{t.sourceIntegrity}</h2><span>{number(surveillanceSources.length)}</span></div>
+          {surveillanceSources.length === 0 ? <p>{t.noObservations}</p> : <div className="ops-table-wrap">
+            <table className="ops-table">
+              <thead><tr>
+                <th scope="col">{t.source}</th><th scope="col">{t.provenance}</th><th scope="col">{t.qualityState}</th>
+                <th scope="col">{t.sourceFreshness}</th><th scope="col">{t.coverage}</th><th scope="col">{t.eligibleSeries}</th>
+                <th scope="col">{t.ineligibleSeries}</th><th scope="col">{t.countries}</th><th scope="col">{t.diseases}</th>
+                <th scope="col">{t.gaps}</th><th scope="col">{t.maxGap}</th><th scope="col">{t.observationDate}</th><th scope="col">{t.dataAge}</th>
+              </tr></thead>
+              <tbody>{surveillanceSources.map((source) => <tr key={source.code}>
+                <th scope="row">{source.url ? <a href={source.url} target="_blank" rel="noreferrer">{source.name}</a> : source.name}<small className="ops-muted">{source.code}{source.license ? ` · ${source.license}` : ""}</small></th>
+                <td>{source.is_synthetic ? t.synthetic : t.real}</td>
+                <td><span className={`ops-pill ${source.source_quality_state === "eligible" ? "ops-pill-good" : "ops-pill-bad"}`}>{qualityState(source.source_quality_state)}</span></td>
+                <td><span className={`ops-pill ${source.data_freshness_state === "fresh" ? "ops-pill-good" : "ops-pill-bad"}`}>{freshness(source.data_freshness_state)}</span></td>
+                <td>{number(source.trailing_coverage * 100)}%</td>
+                <td>{number(source.eligible_series)} / {number(source.series_count)}</td>
+                <td>{number(source.ineligible_series)}</td>
+                <td>{number(source.countries_count)}</td><td>{number(source.diseases_count)}</td>
+                <td>{number(source.series_with_gaps)}</td><td>{number(source.max_gap_weeks)}</td>
+                <td>{source.latest_observation_date ?? "—"}</td><td>{number(source.observation_age_days)}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
         </section>
 
         <section className="ops-section" aria-labelledby="ops-signals">
