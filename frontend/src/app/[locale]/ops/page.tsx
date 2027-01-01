@@ -60,6 +60,14 @@ type SurveillanceSource = {
   series_with_gaps: number; max_gap_weeks: number; last_attempt_status: string | null;
   last_attempt_at: string | null; last_success_at: string | null;
 };
+type ProviderContract = {
+  name: string; kind: string; enabled: boolean; state: string; provider: string; format: string; scope: string;
+  runtime_checks: string[]; known_limits: string[];
+};
+type ContractInventory = {
+  contract_version: number; network_probes: boolean; database_access: boolean; clinical_validation: boolean;
+  feeds: ProviderContract[]; summary: { total: number; enabled: number; disabled: number }; interpretation: string;
+};
 type Summary = {
   generated_at: string;
   database: string;
@@ -81,6 +89,7 @@ const labels = {
     counts: ["Countries", "Diseases", "Indicators", "Observations", "Sources", "WHO notices"],
     feeds: "Data source freshness",
     sourceIntegrity: "Surveillance provider integrity",
+    contracts: "Provider adapter contracts", contractVersion: "Contract version", contractConfigured: "Configured", contractDisabled: "Disabled", contractFormat: "Payload", contractScope: "Scope", contractChecks: "Runtime checks", contractLimits: "Known limits", contractOffline: "Offline inventory · no provider probes or database access",
     provenance: "Provenance",
     synthetic: "Synthetic",
     real: "Reported provider",
@@ -154,6 +163,7 @@ const labels = {
     counts: ["کشورها", "بیماری‌ها", "شاخص‌ها", "مشاهدات", "منابع", "اطلاعیه‌های WHO"],
     feeds: "تازگی و وضعیت منابع داده",
     sourceIntegrity: "سلامت و اعتبار منابع پایش",
+    contracts: "قراردادهای فنی اتصال‌دهنده‌های داده", contractVersion: "نسخه قرارداد", contractConfigured: "پیکربندی‌شده", contractDisabled: "غیرفعال", contractFormat: "قالب داده", contractScope: "دامنه داده", contractChecks: "بررسی‌های زمان اجرا", contractLimits: "محدودیت‌های شناخته‌شده", contractOffline: "فهرست آفلاین · بدون درخواست به منابع یا اتصال به پایگاه داده",
     provenance: "ماهیت منبع",
     synthetic: "آزمایشی",
     real: "منبع گزارش‌دهنده",
@@ -227,6 +237,7 @@ export default function OperationsPage() {
   const [data, setData] = useState<Summary | null>(null);
   const [runs, setRuns] = useState<EtlRun[]>([]);
   const [surveillanceSources, setSurveillanceSources] = useState<SurveillanceSource[]>([]);
+  const [contractInventory, setContractInventory] = useState<ContractInventory | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
@@ -239,17 +250,19 @@ export default function OperationsPage() {
       fetch(`/api/ops/summary?lang=${fa ? "fa" : "en"}`, { cache: "no-store" }),
       fetch("/api/ops/etl-runs?limit=20", { cache: "no-store" }),
       fetch("/api/ops/surveillance-sources", { cache: "no-store" }),
+      fetch("/api/ops/provider-contracts", { cache: "no-store" }),
     ])
-      .then(async ([summaryResponse, runsResponse, sourcesResponse]) => {
-        if (!summaryResponse.ok || !runsResponse.ok || !sourcesResponse.ok) throw new Error("Operations data unavailable");
+      .then(async ([summaryResponse, runsResponse, sourcesResponse, contractsResponse]) => {
+        if (!summaryResponse.ok || !runsResponse.ok || !sourcesResponse.ok || !contractsResponse.ok) throw new Error("Operations data unavailable");
         return Promise.all([
           summaryResponse.json() as Promise<Summary>,
           runsResponse.json() as Promise<{ runs: EtlRun[] }>,
           sourcesResponse.json() as Promise<{ sources: SurveillanceSource[] }>,
+          contractsResponse.json() as Promise<ContractInventory>,
         ]);
       })
-      .then(([summary, history, sourceHealth]) => {
-        if (active) { setData(summary); setRuns(history.runs); setSurveillanceSources(sourceHealth.sources); }
+      .then(([summary, history, sourceHealth, contracts]) => {
+        if (active) { setData(summary); setRuns(history.runs); setSurveillanceSources(sourceHealth.sources); setContractInventory(contracts); }
       })
       .catch(() => { if (active) setError(t.error); })
       .finally(() => { if (active) setLoading(false); });
@@ -303,6 +316,18 @@ export default function OperationsPage() {
           </div>
         </section>
 
+        {contractInventory && <section className="ops-section" aria-labelledby="ops-contracts">
+          <div className="ops-section-heading"><h2 id="ops-contracts">{t.contracts}</h2><span>{t.contractVersion} {number(contractInventory.contract_version)} · {number(contractInventory.summary.enabled)} / {number(contractInventory.summary.total)}</span></div>
+          <p className="ops-disclaimer">{t.contractOffline}</p>
+          <div className="ops-signal-grid">{contractInventory.feeds.map((feed) => <article className="ops-signal-card" key={feed.name}>
+            <div className="ops-signal-top"><strong>{feed.name}</strong><span className={`ops-pill ${feed.enabled ? "ops-pill-good" : ""}`}>{feed.enabled ? t.contractConfigured : t.contractDisabled}</span></div>
+            <p><strong>{feed.provider}</strong></p>
+            <dl><div><dt>{t.contractFormat}</dt><dd>{feed.format}</dd></div><div><dt>{t.contractScope}</dt><dd>{feed.scope}</dd></div></dl>
+            <details><summary>{t.contractChecks} ({number(feed.runtime_checks.length)})</summary><ul>{feed.runtime_checks.map((item, index) => <li key={index}>{item}</li>)}</ul></details>
+            <details><summary>{t.contractLimits} ({number(feed.known_limits.length)})</summary><ul>{feed.known_limits.map((item, index) => <li key={index}>{item}</li>)}</ul></details>
+          </article>)}</div>
+          <p className="ops-muted">{contractInventory.interpretation}</p>
+        </section>}
         <section className="ops-section" aria-labelledby="ops-source-integrity">
           <div className="ops-section-heading"><h2 id="ops-source-integrity">{t.sourceIntegrity}</h2><span>{number(surveillanceSources.length)}</span></div>
           {surveillanceSources.length === 0 ? <p>{t.noObservations}</p> : <div className="ops-table-wrap">

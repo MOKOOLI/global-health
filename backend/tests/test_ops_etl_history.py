@@ -71,3 +71,34 @@ def test_etl_history_handles_legacy_free_text_without_echoing_it():
         assert response.status_code == 200
         assert marker not in response.text
         assert response.json()["runs"][0]["metrics"] == {"legacy_message_present": True}
+
+
+def test_provider_contract_inventory_is_offline_and_explicit_about_limits():
+    with TestClient(app) as client:
+        response = client.get("/api/ops/provider-contracts")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["contract_version"] == 1
+    assert payload["network_probes"] is False
+    assert payload["database_access"] is False
+    assert payload["clinical_validation"] is False
+    assert payload["summary"]["total"] == len(payload["feeds"])
+    assert payload["summary"]["enabled"] + payload["summary"]["disabled"] == payload["summary"]["total"]
+    feeds = {feed["name"]: feed for feed in payload["feeds"]}
+    assert feeds["who-covid"]["format"] == "CSV"
+    assert feeds["cdc-han"]["format"] == "HTML index and notice pages"
+    assert feeds["cdc-nndss-measles"]["state"] == "disabled"
+    assert any("clinical" in limit.lower() for limit in feeds["who-gho"]["known_limits"])
+    assert "https://" not in response.text and "DATABASE_URL" not in response.text
+
+
+def test_provider_contract_report_covers_all_supported_adapters_without_urls():
+    from etl.contracts import CONTRACTS, provider_contract_report
+    from etl.live import FEEDS
+
+    import json
+    report = provider_contract_report(json.loads(FEEDS.read_text(encoding="utf-8")))
+    assert {row["kind"] for row in report["feeds"]} <= set(CONTRACTS)
+    assert report["network_probes"] is False and report["database_access"] is False
+    assert all("url" not in row and "source" not in row for row in report["feeds"])
+    assert report["summary"]["total"] == report["summary"]["enabled"] + report["summary"]["disabled"]

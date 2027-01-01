@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime
+from urllib.parse import urlsplit, urlunsplit
 from typing import Iterable
 
 import httpx
@@ -11,6 +13,38 @@ from sqlalchemy.orm import Session
 from app.models import EtlRun, Indicator, Observation, Source
 
 USER_AGENT = "global-health-atlas/0.1 (open humanitarian project)"
+
+
+def safe_diagnostic(value: object, limit: int = 1200) -> str:
+    """Redact URL credentials, query strings and common secret assignments in diagnostics."""
+    message = str(value)
+
+    def redact_url(match: re.Match) -> str:
+        raw = match.group(0).rstrip(".,);]")
+        suffix = match.group(0)[len(raw):]
+        try:
+            parts = urlsplit(raw)
+            host = parts.hostname or ""
+            if parts.port:
+                host = f"{host}:{parts.port}"
+            safe = urlunsplit((parts.scheme, host, parts.path, "[REDACTED]" if parts.query else "", ""))
+            return safe + suffix
+        except ValueError:
+            return "[REDACTED_URL]" + suffix
+
+    message = re.sub(r"https?://[^\s\"'<>]+", redact_url, message, flags=re.IGNORECASE)
+    message = re.sub(
+        r"(?i)(authorization\s*[:=]\s*)(?:bearer\s+)?[^\s,;]+",
+        lambda m: f"{m.group(1)}[REDACTED]",
+        message,
+    )
+    message = re.sub(
+        r"(?i)\b(api[_-]?key|access[_-]?token|token|password|passwd|secret)\s*([=:]\s*)[^\s&,;]+",
+        lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]",
+        message,
+    )
+    message = re.sub(r"(?i)\bBearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [REDACTED]", message)
+    return message[:limit]
 
 
 def http_get_json(url: str, params: dict | None = None, retries: int = 3, timeout: float = 90.0):
@@ -219,7 +253,7 @@ class Run:
                 category = "processing"
             self.metrics["failure_category"] = category
             self.metrics["error_type"] = type(exc).__name__
-            self.metrics["error"] = message[:1200]
+            self.metrics["error"] = safe_diagnostic(message)
         else:
             self.metrics["failure_category"] = None
         self.rec.message = json.dumps(self.metrics, ensure_ascii=False, default=str)
