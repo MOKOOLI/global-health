@@ -88,7 +88,10 @@ def test_organizations_have_independent_chains(db):
 
 
 def test_failed_business_transaction_rolls_back_event_and_head(db):
+    # Provisioning is a committed lifecycle transaction; the business operation
+    # then shares one transaction with its audit append.
     initialize_chain(db, "org-a")
+    db.commit()
     _append(db, "evt-rolled-back")
     db.rollback()
 
