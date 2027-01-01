@@ -55,6 +55,8 @@ def _time(v,name):
     except ValueError as e: raise ValueError(f"{name} must be ISO-8601") from e
     if d.tzinfo is None or d.utcoffset() is None: raise ValueError(f"{name} must include timezone")
     return d
+def _choice(v, allowed, name):
+    if not isinstance(v, str) or v not in allowed: raise ValueError(f"invalid {name}")
 def _hash(p):
     return hashlib.sha256(json.dumps(p,sort_keys=True,separators=(",",":"),ensure_ascii=False).encode()).hexdigest()
 def _pub(p):
@@ -62,7 +64,7 @@ def _pub(p):
     if not isinstance(p.version_number,int) or isinstance(p.version_number,bool) or p.version_number<1: raise ValueError("version_number must be positive")
     _digest(p.manifest_sha256,"manifest_sha256")
     if not isinstance(p.state,ReportState): raise ValueError("invalid publication state")
-    if p.audience not in {"public","internal"}: raise ValueError("invalid audience")
+    _choice(p.audience, {"public","internal"}, "audience")
     _time(p.published_at,"published_at")
 
 def create_correction(p, *, correction_id, replacement_manifest_sha256, reason_code, severity, summary, created_by, created_at):
@@ -70,7 +72,7 @@ def create_correction(p, *, correction_id, replacement_manifest_sha256, reason_c
     if p.state not in {ReportState.PUBLISHED,ReportState.CORRECTED}: raise ValueError("only an active publication can be corrected")
     _token(correction_id,"correction_id"); _digest(replacement_manifest_sha256,"replacement_manifest_sha256")
     if replacement_manifest_sha256==p.manifest_sha256: raise ValueError("correction must reference a different immutable manifest")
-    if reason_code not in {"source_correction","data_quality_issue","methodology_error","interpretation_change","licensing_change","privacy_or_safety","editorial_clarification"}: raise ValueError("invalid correction reason code")
+    _choice(reason_code, {"source_correction","data_quality_issue","methodology_error","interpretation_change","licensing_change","privacy_or_safety","editorial_clarification"}, "correction reason code")
     if not isinstance(severity,CorrectionSeverity): raise ValueError("invalid correction severity")
     if not isinstance(summary,str) or not summary.strip() or len(summary)>2000: raise ValueError("correction summary is required and must be <= 2000 characters")
     _token(created_by,"created_by"); t=_time(created_at,"created_at")
@@ -81,7 +83,7 @@ def create_withdrawal(p, *, withdrawal_id, reason_code, public_notice, created_b
     _pub(p)
     if p.state not in {ReportState.PUBLISHED,ReportState.CORRECTED}: raise ValueError("only an active publication can be withdrawn")
     _token(withdrawal_id,"withdrawal_id")
-    if reason_code not in {"source_retracted","license_revoked","privacy_or_safety","material_error","legal_request","duplicate_publication"}: raise ValueError("invalid withdrawal reason code")
+    _choice(reason_code, {"source_retracted","license_revoked","privacy_or_safety","material_error","legal_request","duplicate_publication"}, "withdrawal reason code")
     if not isinstance(public_notice,str) or not public_notice.strip() or len(public_notice)>2000: raise ValueError("a concise public withdrawal notice is required")
     _token(created_by,"created_by"); t=_time(created_at,"created_at")
     if t<_time(p.published_at,"published_at"): raise ValueError("withdrawal cannot predate publication")
@@ -99,12 +101,25 @@ def create_publication_event(*, event_id, organization_id, publication_id, actio
     return PublicationEvent(event_id,organization_id,publication_id,action,from_state,to_state,reason_code,actor_id,ts,previous_event_sha256,_hash(payload))
 
 def verify_publication_event_chain(events:Iterable[PublicationEvent], *, expected_head=None):
-    previous=None; last=None
-    for e in events:
-        if e.previous_event_sha256!=previous: return False
-        p={"event_id":e.event_id,"organization_id":e.organization_id,"publication_id":e.publication_id,"action":e.action.value,"from_state":e.from_state.value,"to_state":e.to_state.value,"reason_code":e.reason_code,"actor_id":e.actor_id,"occurred_at":e.occurred_at,"previous_event_sha256":e.previous_event_sha256}
-        if _hash(p)!=e.event_sha256: return False
-        previous=last=e.event_sha256
+    previous=None; last=None; seen_ids=set(); organization=None; publication=None; prior_time=None
+    try:
+        for e in events:
+            if not isinstance(e, PublicationEvent) or e.event_id in seen_ids: return False
+            seen_ids.add(e.event_id)
+            if organization is None:
+                organization, publication = e.organization_id, e.publication_id
+            elif (e.organization_id, e.publication_id) != (organization, publication):
+                return False
+            if e.previous_event_sha256!=previous: return False
+            current_time=_time(e.occurred_at, "occurred_at")
+            if prior_time is not None and current_time < prior_time: return False
+            if not isinstance(e.action, PublicationAction) or not isinstance(e.from_state, ReportState) or not isinstance(e.to_state, ReportState): return False
+            p={"event_id":e.event_id,"organization_id":e.organization_id,"publication_id":e.publication_id,"action":e.action.value,"from_state":e.from_state.value,"to_state":e.to_state.value,"reason_code":e.reason_code,"actor_id":e.actor_id,"occurred_at":e.occurred_at,"previous_event_sha256":e.previous_event_sha256}
+            if _hash(p)!=e.event_sha256: return False
+            previous=last=e.event_sha256; prior_time=current_time
+    except (AttributeError, TypeError, ValueError):
+        return False
+    if last is None: return False
     return last==expected_head if expected_head is not None else True
 
 def create_notification_intent(*, notification_id, organization_id, publication_id, event_id, template_code, recipient_group, created_at):
@@ -115,11 +130,17 @@ def create_notification_intent(*, notification_id, organization_id, publication_
 def create_export_manifest(*, export_id, organization_id, publication, format, created_at, content:bytes, license_statuses:Iterable[str]):
     _pub(publication); _token(export_id,"export_id"); _token(organization_id,"organization_id")
     if publication.organization_id!=organization_id: raise ValueError("export and publication organization mismatch")
-    if format not in {"json","csv","pdf"}: raise ValueError("unsupported export format")
+    _choice(format, {"json","csv","pdf"}, "export format")
     t=_time(created_at,"created_at")
     if not isinstance(content,bytes) or not content: raise ValueError("export content must be non-empty bytes")
-    licenses=tuple(sorted(set(license_statuses)))
-    if not licenses or any(x not in _LICENSES for x in licenses): raise ValueError("invalid or missing license status")
+    if isinstance(license_statuses, (str, bytes)):
+        raise ValueError("license_statuses must be an iterable of status values")
+    try: raw_licenses=tuple(license_statuses)
+    except TypeError as exc: raise ValueError("invalid license statuses") from exc
+    if any(not isinstance(x, str) or x not in _LICENSES for x in raw_licenses):
+        raise ValueError("invalid or missing license status")
+    licenses=tuple(sorted(set(raw_licenses)))
+    if not licenses: raise ValueError("invalid or missing license status")
     if publication.audience=="public" and any(x!="verified" for x in licenses): raise ValueError("public export blocked until every source license is verified")
     if publication.state not in {ReportState.PUBLISHED,ReportState.CORRECTED}: raise ValueError("only active publications can be exported")
     ts=t.isoformat().replace("+00:00","Z"); ch=hashlib.sha256(content).hexdigest()
@@ -130,7 +151,7 @@ def validate_export_manifest(m:ExportManifest):
     for v,n in ((m.export_id,"export_id"),(m.organization_id,"organization_id"),(m.publication_id,"publication_id")): _token(v,n)
     for v,n in ((m.publication_manifest_sha256,"publication_manifest_sha256"),(m.content_sha256,"content_sha256"),(m.manifest_sha256,"manifest_sha256")): _digest(v,n)
     t=_time(m.created_at,"created_at")
-    if m.format not in {"json","csv","pdf"} or not isinstance(m.content_size_bytes,int) or isinstance(m.content_size_bytes,bool) or m.content_size_bytes<=0: raise ValueError("invalid export format or size")
-    if not m.license_statuses or any(x not in _LICENSES for x in m.license_statuses): raise ValueError("invalid export license statuses")
+    if not isinstance(m.format,str) or m.format not in {"json","csv","pdf"} or not isinstance(m.content_size_bytes,int) or isinstance(m.content_size_bytes,bool) or m.content_size_bytes<=0: raise ValueError("invalid export format or size")
+    if not isinstance(m.license_statuses, tuple) or not m.license_statuses or tuple(sorted(set(m.license_statuses))) != m.license_statuses or any(not isinstance(x,str) or x not in _LICENSES for x in m.license_statuses): raise ValueError("invalid export license statuses")
     p={"export_id":m.export_id,"organization_id":m.organization_id,"publication_id":m.publication_id,"publication_manifest_sha256":m.publication_manifest_sha256,"format":m.format,"created_at":t.isoformat().replace("+00:00","Z"),"content_sha256":m.content_sha256,"content_size_bytes":m.content_size_bytes,"license_statuses":m.license_statuses}
     if _hash(p)!=m.manifest_sha256: raise ValueError("export manifest integrity mismatch")
