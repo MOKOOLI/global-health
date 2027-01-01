@@ -6,16 +6,18 @@ The normal SQLite suite intentionally skips this file because SQLite does not
 provide the row-locking semantics this test is designed to verify.
 """
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import os
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.audit_store import append_event, initialize_chain, read_chain, verify_persisted_chain
 from app.config import settings
 from app.db import Base, SessionLocal
+from app.models import AuditChainHead, AuditLogEvent
 
 
 _DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
@@ -31,6 +33,7 @@ def test_concurrent_appends_are_serialized_without_lost_events():
     Base.metadata.create_all(engine)
     organization_id = f"ci-audit-{uuid4().hex}"
     worker_count = 8
+    start_together = Barrier(worker_count)
 
     try:
         with Session(engine) as db:
@@ -38,6 +41,7 @@ def test_concurrent_appends_are_serialized_without_lost_events():
             db.commit()
 
         def append_one(index: int) -> str:
+            start_together.wait(timeout=15)
             with SessionLocal() as db:
                 event = append_event(
                     db,
@@ -58,14 +62,16 @@ def test_concurrent_appends_are_serialized_without_lost_events():
 
         with Session(engine) as db:
             events = read_chain(db, organization_id)
-            head = db.get(__import__("app.models", fromlist=["AuditChainHead"]).AuditChainHead,
-                          organization_id)
+            sequences = db.scalars(
+                select(AuditLogEvent.sequence)
+                .where(AuditLogEvent.organization_id == organization_id)
+                .order_by(AuditLogEvent.sequence.asc())
+            ).all()
+            head = db.get(AuditChainHead, organization_id)
             assert len(event_ids) == worker_count
             assert len(events) == worker_count
             assert len({event.event_id for event in events}) == worker_count
-            assert [event.event_id for event in events] == [
-                event.event_id for event in sorted(events, key=lambda event: event.occurred_at)
-            ] or len(events) == worker_count
+            assert sequences == list(range(1, worker_count + 1))
             assert head.last_sequence == worker_count
             assert events[-1].event_hash == head.head_hash
             assert verify_persisted_chain(db, organization_id)
