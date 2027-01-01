@@ -1,13 +1,12 @@
 """Content-addressed dataset snapshots and analysis provenance contracts.
 
-These pure domain objects describe reproducibility metadata only. They do not
-capture patient-level records, persist anything, or establish scientific validity.
+Pure domain objects describe reproducibility metadata only. They do not capture
+patient-level records, persist anything, or establish scientific validity.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from enum import Enum
 import hashlib
 import json
 import re
@@ -85,6 +84,21 @@ class SnapshotDiff:
     filters_changed: bool
 
 
+def _snapshot_payload(snapshot: DatasetSnapshot) -> dict[str, object]:
+    return {
+        "snapshot_id": snapshot.snapshot_id,
+        "organization_id": snapshot.organization_id,
+        "created_at": _time(snapshot.created_at, "created_at").isoformat(),
+        "schema_version": snapshot.schema_version,
+        "source_versions": snapshot.source_versions,
+        "license_statuses": snapshot.license_statuses,
+        "filters_sha256": snapshot.filters_sha256,
+        "record_count": snapshot.record_count,
+        "records_sha256": snapshot.records_sha256,
+        "synthetic_records_excluded": snapshot.synthetic_records_excluded,
+    }
+
+
 def create_dataset_snapshot(
     *,
     snapshot_id: str,
@@ -97,14 +111,14 @@ def create_dataset_snapshot(
     record_fingerprints: Iterable[str],
     synthetic_records_excluded: int = 0,
 ) -> DatasetSnapshot:
-    """Build a deterministic snapshot manifest from sorted record fingerprints."""
+    """Build a deterministic manifest from sorted, caller-supplied record fingerprints."""
     _text(snapshot_id, "snapshot_id")
     _text(organization_id, "organization_id")
     _text(schema_version, "schema_version", 40)
     _time(created_at, "created_at")
     _digest(filters_sha256, "filters_sha256")
-    if synthetic_records_excluded < 0:
-        raise ValueError("synthetic_records_excluded cannot be negative")
+    if not isinstance(synthetic_records_excluded, int) or isinstance(synthetic_records_excluded, bool) or synthetic_records_excluded < 0:
+        raise ValueError("synthetic_records_excluded must be a non-negative integer")
     if set(source_versions) != set(license_statuses) or not source_versions:
         raise ValueError("every source must have exactly one license status")
     for source, version in source_versions.items():
@@ -117,64 +131,51 @@ def create_dataset_snapshot(
         _digest(fingerprint, "record fingerprint")
     if len(set(fingerprints)) != len(fingerprints):
         raise ValueError("duplicate record fingerprint")
-    sorted_fingerprints = tuple(sorted(fingerprints))
-    records_sha256 = _canonical_hash({"record_fingerprints": sorted_fingerprints})
-    source_items = tuple(sorted(source_versions.items()))
-    license_items = tuple(sorted(license_statuses.items()))
-    payload = {
-        "snapshot_id": snapshot_id,
-        "organization_id": organization_id,
-        "created_at": _time(created_at, "created_at").isoformat(),
-        "schema_version": schema_version,
-        "source_versions": source_items,
-        "license_statuses": license_items,
-        "filters_sha256": filters_sha256,
-        "record_count": len(sorted_fingerprints),
-        "records_sha256": records_sha256,
-        "synthetic_records_excluded": synthetic_records_excluded,
-    }
-    return DatasetSnapshot(
-        snapshot_id=snapshot_id,
-        organization_id=organization_id,
-        created_at=created_at,
-        schema_version=schema_version,
-        source_versions=source_items,
-        license_statuses=license_items,
-        filters_sha256=filters_sha256,
-        record_count=len(sorted_fingerprints),
+    records_sha256 = _canonical_hash({"record_fingerprints": tuple(sorted(fingerprints))})
+    snapshot = DatasetSnapshot(
+        snapshot_id=snapshot_id, organization_id=organization_id,
+        created_at=created_at, schema_version=schema_version,
+        source_versions=tuple(sorted(source_versions.items())),
+        license_statuses=tuple(sorted(license_statuses.items())),
+        filters_sha256=filters_sha256, record_count=len(fingerprints),
         records_sha256=records_sha256,
         synthetic_records_excluded=synthetic_records_excluded,
-        manifest_sha256=_canonical_hash(payload),
+        manifest_sha256="0" * 64,
+    )
+    return DatasetSnapshot(
+        **{**{field: getattr(snapshot, field) for field in snapshot.__dataclass_fields__},
+           "manifest_sha256": _canonical_hash(_snapshot_payload(snapshot))}
     )
 
 
 def validate_dataset_snapshot(snapshot: DatasetSnapshot) -> None:
-    rebuilt = create_dataset_snapshot(
-        snapshot_id=snapshot.snapshot_id,
-        organization_id=snapshot.organization_id,
-        created_at=snapshot.created_at,
-        schema_version=snapshot.schema_version,
-        source_versions=dict(snapshot.source_versions),
-        license_statuses=dict(snapshot.license_statuses),
-        filters_sha256=snapshot.filters_sha256,
-        # The original fingerprints are intentionally not retained in the manifest.
-        # Validate structural hashes and manifest consistency using the declared digest.
-        record_fingerprints=(),
-        synthetic_records_excluded=snapshot.synthetic_records_excluded,
-    )
-    if snapshot.record_count < 0:
-        raise ValueError("record_count cannot be negative")
+    _text(snapshot.snapshot_id, "snapshot_id")
+    _text(snapshot.organization_id, "organization_id")
+    _text(snapshot.schema_version, "schema_version", 40)
+    _time(snapshot.created_at, "created_at")
+    _digest(snapshot.filters_sha256, "filters_sha256")
     _digest(snapshot.records_sha256, "records_sha256")
     _digest(snapshot.manifest_sha256, "manifest_sha256")
-    if snapshot.record_count == 0 and snapshot.records_sha256 != rebuilt.records_sha256:
+    if not isinstance(snapshot.record_count, int) or isinstance(snapshot.record_count, bool) or snapshot.record_count < 0:
+        raise ValueError("record_count must be a non-negative integer")
+    if not isinstance(snapshot.synthetic_records_excluded, int) or isinstance(snapshot.synthetic_records_excluded, bool) or snapshot.synthetic_records_excluded < 0:
+        raise ValueError("synthetic_records_excluded must be a non-negative integer")
+    if tuple(sorted(snapshot.source_versions)) != snapshot.source_versions:
+        raise ValueError("source versions must be canonically sorted")
+    if tuple(sorted(snapshot.license_statuses)) != snapshot.license_statuses:
+        raise ValueError("license statuses must be canonically sorted")
+    sources, licenses = dict(snapshot.source_versions), dict(snapshot.license_statuses)
+    if not sources or sources.keys() != licenses.keys():
+        raise ValueError("every source must have exactly one license status")
+    for source, version in sources.items():
+        _text(source, "source identifier", 100)
+        _text(version, "source version", 120)
+        if licenses[source] not in _LICENSE_STATES:
+            raise ValueError("invalid source license status")
+    if snapshot.record_count == 0 and snapshot.records_sha256 != _canonical_hash({"record_fingerprints": ()}):
         raise ValueError("empty snapshot records digest mismatch")
-    if snapshot.record_count == 0 and snapshot.manifest_sha256 != rebuilt.manifest_sha256:
+    if _canonical_hash(_snapshot_payload(snapshot)) != snapshot.manifest_sha256:
         raise ValueError("snapshot manifest mismatch")
-    if snapshot.record_count > 0:
-        # Non-empty snapshots can be checked structurally here; the full record
-        # digest must be re-derived by the caller from the archived fingerprint list.
-        if snapshot.records_sha256 == rebuilt.records_sha256:
-            raise ValueError("non-empty snapshot has empty-record digest")
 
 
 def create_analysis_provenance(
@@ -215,17 +216,12 @@ def create_analysis_provenance(
     if any(not isinstance(w, str) or not w.strip() or len(w) > 500 for w in clean_warnings):
         raise ValueError("warnings must be non-empty strings up to 500 characters")
     return AnalysisProvenance(
-        analysis_id=analysis_id,
-        organization_id=organization_id,
+        analysis_id=analysis_id, organization_id=organization_id,
         snapshot_sha256=snapshot.manifest_sha256,
-        methodology_sha256=methodology_sha256,
-        code_revision=code_revision,
-        parameters_sha256=parameters_sha256,
-        output_sha256=output_sha256,
-        executed_at=executed_at,
-        runtime_versions=tuple(sorted(runtime_versions.items())),
-        random_seed=random_seed,
-        warnings=clean_warnings,
+        methodology_sha256=methodology_sha256, code_revision=code_revision,
+        parameters_sha256=parameters_sha256, output_sha256=output_sha256,
+        executed_at=executed_at, runtime_versions=tuple(sorted(runtime_versions.items())),
+        random_seed=random_seed, warnings=clean_warnings,
     )
 
 
