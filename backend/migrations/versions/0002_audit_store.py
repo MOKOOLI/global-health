@@ -49,5 +49,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Audit evidence is intentionally never dropped by an automated downgrade.
-    raise RuntimeError("Audit history is retained; use a reviewed forward migration.")
+    # Keep audit tables and evidence during application rollback. The revision
+    # marker may move back, but retained audit data is never dropped here.
+    pass
