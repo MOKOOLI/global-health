@@ -9,7 +9,7 @@ engine = create_engine(
     pool_pre_ping=not _is_sqlite,
     connect_args=(
         {"check_same_thread": False} if _is_sqlite
-        else {"keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 5}   # survive idle NAT/proxy drops
+        else {"keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 5}
     ),
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
@@ -28,6 +28,13 @@ def get_db():
 
 
 def init_db() -> None:
-    from . import models  # noqa: F401  (register tables)
+    """Initialize only local SQLite schemas; PostgreSQL schema changes are explicit.
 
-    Base.metadata.create_all(engine)
+    PostgreSQL production and ETL processes must use reviewed Alembic migrations.
+    Application startup must never attempt implicit CREATE TABLE statements using
+    a restricted runtime database role.
+    """
+    from . import models  # noqa: F401 (register tables)
+
+    if _is_sqlite:
+        Base.metadata.create_all(engine)
