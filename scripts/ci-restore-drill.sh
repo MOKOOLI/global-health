@@ -11,6 +11,12 @@ set -Eeuo pipefail
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 
+# PostgreSQL schema creation is explicit and confined to this disposable CI database.
+(
+  cd backend
+  DATABASE_URL="$SOURCE_DATABASE_URL" PYTHONPATH=. python -m etl.run db-upgrade
+)
+
 DATABASE_URL="$SOURCE_DATABASE_URL" PYTHONPATH=backend python - <<'PY'
 from app.db import init_db, SessionLocal
 from app.models import EtlRun
