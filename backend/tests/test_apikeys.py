@@ -74,3 +74,19 @@ def test_database_url_driver_normalised():
     assert Settings(database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
     assert Settings(database_url="postgresql://u:p@h/db?sslmode=require").database_url.startswith("postgresql+psycopg://")
     assert Settings(database_url="sqlite:///x.db").database_url == "sqlite:///x.db"
+
+
+
+def test_public_plan_catalogue_matches_real_limits_and_disclaims_billing():
+    from app.plans import public_plan_catalogue
+
+    catalogue = public_plan_catalogue()
+    assert catalogue["billing_enabled"] is False
+    assert catalogue["self_service_signup"] is False
+    plans = {p["id"]: p for p in catalogue["plans"]}
+    assert set(plans) == set(apikeys.TIERS)
+    for name, limit in apikeys.TIERS.items():
+        assert plans[name]["requests_per_minute"] == limit
+    assert plans["academic"]["issuance"] == "operator_issued"
+    assert plans["pro"]["commercial_status"] == "evaluation_only_no_billing"
+    assert catalogue["pricing"] is None
