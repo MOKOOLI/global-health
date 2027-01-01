@@ -75,6 +75,9 @@ export const S_TXT = {
     regions: "منطقه‌ی WHO", source: "منبع", mapLabel: "نقشه‌ی وضعیت کشورها", loading: "در حال بارگذاری…",
     table: "جدول کشورها (بر اساس شدت سیگنال)", quality: "کیفیت داده", eligible: "قابل استفاده", synthetic: "آزمایشی", insufficient: "پوشش ناکافی",
     coverage: "پوشش", observedWeeks: "هفته مشاهده‌شده", excludedNote: "این داده برای محاسبه سیگنال جهانی استفاده نمی‌شود.",
+    syntheticReason: "منبع آزمایشی است و در تجمیع سیگنال‌ها وارد نمی‌شود.",
+    weeksReason: "کمتر از ۸ هفته مشاهده‌شده در پنجره‌ی اخیر وجود دارد.",
+    coverageReason: "پوشش داده در پنجره‌ی اخیر کمتر از ۷۰٪ است.",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -91,5 +94,8 @@ export const S_TXT = {
     regions: "WHO regions", source: "Source", mapLabel: "Country status map", loading: "Loading…",
     table: "Countries (by signal strength)", quality: "Data quality", eligible: "Eligible", synthetic: "Synthetic", insufficient: "Insufficient coverage",
     coverage: "Coverage", observedWeeks: "Observed weeks", excludedNote: "This feed is excluded from global signal aggregation.",
+    syntheticReason: "This is a synthetic/demo source and is excluded from signal aggregation.",
+    weeksReason: "Fewer than 8 weeks have been observed in the recent window.",
+    coverageReason: "Coverage in the recent window is below 70%.",
   },
 };
