@@ -174,6 +174,13 @@ def validate_export_manifest(m:ExportManifest):
     for v,n in ((m.publication_manifest_sha256,"publication_manifest_sha256"),(m.content_sha256,"content_sha256"),(m.manifest_sha256,"manifest_sha256")): _digest(v,n)
     t=_time(m.created_at,"created_at")
     if not isinstance(m.format,str) or m.format not in {"json","csv","pdf"} or not isinstance(m.content_size_bytes,int) or isinstance(m.content_size_bytes,bool) or m.content_size_bytes<=0: raise ValueError("invalid export format or size")
-    if not isinstance(m.license_statuses, tuple) or not m.license_statuses or tuple(sorted(set(m.license_statuses))) != m.license_statuses or any(not isinstance(x,str) or x not in _LICENSES for x in m.license_statuses): raise ValueError("invalid export license statuses")
+    # Validate element types before set/sort: malformed untrusted values must
+    # fail closed with a domain error, never leak TypeError from comparisons.
+    if not isinstance(m.license_statuses, tuple) or not m.license_statuses:
+        raise ValueError("invalid export license statuses")
+    if any(not isinstance(x, str) or x not in _LICENSES for x in m.license_statuses):
+        raise ValueError("invalid export license statuses")
+    if tuple(sorted(set(m.license_statuses))) != m.license_statuses:
+        raise ValueError("invalid export license statuses")
     p={"export_id":m.export_id,"organization_id":m.organization_id,"publication_id":m.publication_id,"publication_manifest_sha256":m.publication_manifest_sha256,"format":m.format,"created_at":t.isoformat().replace("+00:00","Z"),"content_sha256":m.content_sha256,"content_size_bytes":m.content_size_bytes,"license_statuses":m.license_statuses}
     if _hash(p)!=m.manifest_sha256: raise ValueError("export manifest integrity mismatch")
