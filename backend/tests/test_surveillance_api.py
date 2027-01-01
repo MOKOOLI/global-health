@@ -304,3 +304,31 @@ def test_quality_backtest_rejects_non_positive_step(client):
         loaded = SV.load_disease(db, disease)
         with pytest.raises(ValueError, match="positive integer"):
             SV.quality_backtest(loaded, step=0)
+
+
+@pytest.mark.parametrize("window", [1.5, True, "8"])
+def test_signal_quality_rejects_non_integer_window(window):
+    with pytest.raises(ValueError, match="positive integer"):
+        SV.signal_quality(np.asarray([1.0] * 8), window=window)
+
+
+def test_series_detail_exposes_quality_aware_phase(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        sources = db.query(Source).all()
+        original_flags = {source.id: source.is_synthetic for source in sources}
+        try:
+            for source in sources:
+                source.is_synthetic = True
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+            loaded = SV.load_disease(db, disease)
+            detail = SV.series_detail(loaded, "BRA", None, False, "en")
+        finally:
+            for source in sources:
+                source.is_synthetic = original_flags[source.id]
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+    assert detail["signal_eligible"] is False
+    assert detail["signal_quality"]["reason"] == "synthetic_source"
+    assert detail["assessment"]["signal_phase"] == "no_data"
