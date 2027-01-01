@@ -188,7 +188,13 @@ def signal_quality(values: np.ndarray, source_synthetic: bool = False, window: i
     Synthetic/demo sources are always excluded. Real feeds need at least 8 observed weeks
     and >=70% coverage in the available trailing window; missing weeks are never imputed.
     """
-    recent = np.asarray(values[-window:], dtype=float)
+    window = int(window)
+    if window < 1:
+        raise ValueError("window must be a positive integer")
+    series = np.asarray(values, dtype=float)
+    if series.ndim != 1:
+        raise ValueError("values must be a one-dimensional weekly series")
+    recent = series[-window:]
     observed = int(np.isfinite(recent).sum())
     width = int(len(recent))
     coverage = observed / width if width else 0.0
