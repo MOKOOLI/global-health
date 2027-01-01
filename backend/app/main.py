@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .config import settings
 from . import apikeys
+from .plans import public_plan_catalogue
 from .db import SessionLocal, init_db
 from .routes import router
 from .routes_extra import router as extra_router
@@ -111,6 +112,12 @@ async def ask(q: str, lang: str | None = None):
             if alt is not None:
                 p = alt
         return A.answer(db, q, lang if lang in ("fa", "en") else None, parsed=p)
+
+
+@app.get("/api/plans")
+def plans():
+    """Public API access profiles; not subscriptions or payment offers."""
+    return public_plan_catalogue()
 
 
 @app.get("/api/licenses")
