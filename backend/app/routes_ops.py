@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 import json
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select, text
@@ -16,8 +17,18 @@ from .db import get_db
 from .models import Country, Disease, EtlRun, Indicator, Observation, OutbreakAlert, Source, SurveillanceSeries, SurveillanceWeekly
 from .routes_extra import source_health
 from .routes_surv import _board_rows
+from etl.contracts import provider_contract_report
+from etl.live import FEEDS
 
 router = APIRouter(prefix="/api/ops")
+
+
+@router.get("/provider-contracts")
+def provider_contracts():
+    """Static provider adapter contract inventory; deliberately performs no DB or network I/O."""
+    manifest = json.loads(Path(FEEDS).read_text(encoding="utf-8"))
+    return provider_contract_report(manifest)
+
 
 
 @router.get("/summary")
