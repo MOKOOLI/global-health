@@ -119,7 +119,7 @@ export default function Surveillance() {
                 return <div className={`signal-quality ${eligible ? "is-eligible" : "is-excluded"}`} role="status">
                   <strong>{T.quality}: {eligible ? T.eligible : q.status === "synthetic" ? T.synthetic : T.insufficient}</strong>
                   <span>{T.coverage}: {num(q.coverage * 100, 0)}% · {T.observedWeeks}: {num(q.observed_weeks, 0)}/{num(q.window_weeks, 0)}</span>
-                  {!eligible && <small>{T.excludedNote}</small>}
+                  {!eligible && <small>{q.reason === "synthetic_source" ? T.syntheticReason : q.reason === "fewer_than_8_observed_weeks" ? T.weeksReason : q.reason === "coverage_below_70_percent" ? T.coverageReason : T.excludedNote}</small>}
                 </div>;
               })()}
               <SurvChart points={series.data.points} upto={series.data.as_of} forecast={series.data.forecast}
