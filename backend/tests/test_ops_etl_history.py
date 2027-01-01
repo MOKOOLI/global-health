@@ -87,9 +87,9 @@ def test_provider_contract_inventory_is_offline_and_explicit_about_limits():
     feeds = {feed["name"]: feed for feed in payload["feeds"]}
     assert feeds["who-covid"]["format"] == "CSV"
     assert feeds["cdc-han"]["format"] == "HTML index and notice pages"
-    assert feeds["cdc-nndss"]["state"] == "disabled"
+    assert feeds["cdc-nndss-measles"]["state"] == "disabled"
     assert any("clinical" in limit.lower() for limit in feeds["who-gho"]["known_limits"])
-    assert "URL" not in response.text or "provider" in response.text.lower()
+    assert "https://" not in response.text and "DATABASE_URL" not in response.text
 
 
 def test_provider_contract_report_covers_all_supported_adapters_without_urls():
