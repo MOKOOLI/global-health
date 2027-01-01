@@ -105,6 +105,10 @@ export const S_TXT = {
     excludedEpi: "سیگنال‌های اپیدمی کنارگذاشته‌شده",
     excludedWatch: "سیگنال‌های مراقبتی کنارگذاشته‌شده",
     auditLoading: "در حال محاسبه‌ی ممیزی تاریخی…",
+    excludedBySynthetic: "به‌دلیل منبع آزمایشی",
+    excludedByWeeks: "به‌دلیل کمتر از ۸ هفته داده",
+    excludedByCoverage: "به‌دلیل پوشش کمتر از ۷۰٪",
+    auditTimeline: "نمونه‌ی مقایسه‌ی هفتگی",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -133,5 +137,9 @@ export const S_TXT = {
     excludedEpi: "Excluded epidemic signals",
     excludedWatch: "Excluded watch signals",
     auditLoading: "Calculating historical audit…",
+    excludedBySynthetic: "Excluded: synthetic source",
+    excludedByWeeks: "Excluded: fewer than 8 weeks",
+    excludedByCoverage: "Excluded: coverage below 70%",
+    auditTimeline: "Sampled weekly comparison",
   },
 };
