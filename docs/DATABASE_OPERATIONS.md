@@ -5,21 +5,25 @@ or restored. All drills must target a disposable database with a verified owner.
 
 ## Schema migrations
 
-The application still calls SQLAlchemy `create_all` during startup for backwards
-compatibility. New schema evolution must be performed through explicit Alembic
-revisions. API startup does not run migrations.
+SQLite local development may create its schema automatically for convenience.
+PostgreSQL application and ETL startup never run implicit DDL. Runtime database
+roles should not require CREATE privileges on the public schema.
 
-From `backend/`:
+All PostgreSQL schema evolution must be performed through explicit, reviewed
+Alembic revisions. From `backend/`:
 
-- `python -m etl.run db-history`: list revisions.
+- `python -m etl.run db-history`: list revisions without connecting to a database.
 - `python -m etl.run db-current`: inspect the database revision.
-- `python -m etl.run db-upgrade`: apply revisions to head.
+- `python -m etl.run db-upgrade`: apply reviewed revisions to head.
 - `python -m etl.run db-check`: detect metadata changes lacking a revision.
 
-The initial baseline creates missing tables but does not alter existing tables.
-For an existing database, back it up, compare schema to models, and test against a
-disposable clone before upgrading. Never stamp an existing database without a
-schema-drift audit. The baseline downgrade is intentionally a no-op.
+The initial baseline creates missing tables but does not alter existing table
+definitions. For an existing database, back it up, compare schema to models, and
+test against a disposable clone before upgrading. Never stamp an existing database
+without a schema-drift audit. The baseline downgrade is intentionally a no-op.
+
+Production migrations are an explicit operator action. Do not add a migration
+command to scheduled ETL workflows, API startup, or routine deployment hooks.
 
 ## Backup
 
@@ -66,7 +70,12 @@ data-loss window. Do not claim RPO/RTO until repeated timed drills have evidence
 - [ ] Restore duration and backup age recorded.
 - [ ] Follow-up issues assigned before production change.
 
-
 ## ETL observability
 
-Recent executions can be inspected through the read-only API endpoint `GET /api/ops/etl-runs?limit=30`, optionally filtered by `job` or `status`. The endpoint returns versioned, structured counts and timing without raw exception strings or secrets. Metrics that a connector cannot measure are null; zero newly written rows must not be interpreted as proof that the upstream source contained no observations. Compare `source_observed_at` with the ETL run start/finish timestamps to distinguish the observation period from the time the Atlas processed it.
+Recent executions can be inspected through the read-only API endpoint
+`GET /api/ops/etl-runs?limit=30`, optionally filtered by `job` or `status`.
+The endpoint returns versioned, structured counts and timing without raw exception
+strings or secrets. Metrics that a connector cannot measure are null; zero newly
+written rows must not be interpreted as proof that the upstream source contained
+no observations. Compare `source_observed_at` with ETL run start/finish timestamps
+to distinguish the observation period from the time the Atlas processed it.
