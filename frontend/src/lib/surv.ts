@@ -35,6 +35,23 @@ export interface StatusResp {
   weeks_behind_today: number; pattern: Pattern; rows: StatusRow[];
   generation_interval: { mean: number; sd: number } | null;
 }
+export interface QualityBacktestResp {
+  disease: string;
+  method: string;
+  interpretation: string;
+  thresholds: { window_weeks: number; minimum_observed_weeks: number; minimum_coverage: number; synthetic_sources_eligible: boolean };
+  summary: {
+    weeks_evaluated: number; country_weeks: number; eligible_country_weeks: number;
+    excluded_country_weeks: number; excluded_epidemic_signals: number; excluded_watch_signals: number;
+    weeks_with_pattern_change: number; eligibility_rate: number;
+  };
+  exclusion_reasons: Record<string, number>;
+  raw_pattern_weeks: Record<string, number>;
+  quality_gated_pattern_weeks: Record<string, number>;
+  timeline: { week_start: string; reporting: number; eligible: number; excluded: number;
+    excluded_epidemic_signals: number; excluded_watch_signals: number; raw_pattern: string;
+    quality_gated_pattern: string; pattern_changed: boolean }[];
+}
 export interface SeriesPoint { week_start: string; value: number | null; expected: number | null; upper: number | null }
 export interface Forecast {
   points: { week_start: string; value: number; low: number; high: number }[];
@@ -44,7 +61,8 @@ export interface Forecast {
 export interface SeriesResp {
   iso3: string; name: string; metric: string; unit: string; as_of: string; note: string | null;
   source: { code: string; name: string };
-  assessment: { phase: Phase; trend: string; ratio: number | null; score: number;
+  signal_eligible?: boolean; signal_quality?: StatusRow["signal_quality"];
+  assessment: { phase: Phase; signal_phase?: Phase; trend: string; ratio: number | null; score: number;
     growth: { r_week: number; time_days: number | null; significant: boolean } | null;
     r_estimate: { mean: number; low: number; high: number } | null };
   points: SeriesPoint[]; forecast: Forecast | null;
@@ -78,6 +96,15 @@ export const S_TXT = {
     syntheticReason: "منبع آزمایشی است و در تجمیع سیگنال‌ها وارد نمی‌شود.",
     weeksReason: "کمتر از ۸ هفته مشاهده‌شده در پنجره‌ی اخیر وجود دارد.",
     coverageReason: "پوشش داده در پنجره‌ی اخیر کمتر از ۷۰٪ است.",
+    qualityAudit: "ممیزی تاریخی کیفیت سیگنال",
+    qualityAuditNote: "مقایسه‌ی الگوهای خام با الگوهای پس از اعمال فیلتر کیفیت؛ این اختلاف، تعداد هشدار کاذب نیست.",
+    eligibleWeeks: "هفته-کشورهای واجد شرایط",
+    excludedWeeks: "هفته-کشورهای کنارگذاشته‌شده",
+    changedWeeks: "هفته با تغییر الگوی جهانی",
+    eligibilityRate: "نرخ واجد شرایط بودن",
+    excludedEpi: "سیگنال‌های اپیدمی کنارگذاشته‌شده",
+    excludedWatch: "سیگنال‌های مراقبتی کنارگذاشته‌شده",
+    auditLoading: "در حال محاسبه‌ی ممیزی تاریخی…",
   },
   en: {
     title: "Outbreak early warning", disease: "Disease", asOf: "As of week", timeMachine: "Time machine",
@@ -97,5 +124,14 @@ export const S_TXT = {
     syntheticReason: "This is a synthetic/demo source and is excluded from signal aggregation.",
     weeksReason: "Fewer than 8 weeks have been observed in the recent window.",
     coverageReason: "Coverage in the recent window is below 70%.",
+    qualityAudit: "Historical signal-quality audit",
+    qualityAuditNote: "Raw patterns are compared with quality-gated patterns. A changed pattern is not a false-positive count.",
+    eligibleWeeks: "Eligible country-weeks",
+    excludedWeeks: "Excluded country-weeks",
+    changedWeeks: "Weeks with a changed global pattern",
+    eligibilityRate: "Eligibility rate",
+    excludedEpi: "Excluded epidemic signals",
+    excludedWatch: "Excluded watch signals",
+    auditLoading: "Calculating historical audit…",
   },
 };
