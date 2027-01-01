@@ -56,7 +56,7 @@ def test_conflict_candidate_requires_matching_declared_context_and_opposing_pola
 
 def test_synthetic_evidence_cannot_be_used_as_real_world_support_or_refutation():
     with pytest.raises(ValueError, match="synthetic"):
-        evidence("synthetic-1", EvidencePolarity.SUPPORTS, evidence_kind=EvidenceKind.SYNTHETIC)
+        validate_graph(EvidenceGraph(nodes=(evidence("synthetic-1", EvidencePolarity.SUPPORTS, evidence_kind=EvidenceKind.SYNTHETIC),)))
 
 
 def test_synthetic_and_neutral_evidence_never_create_conflict_candidates():
@@ -118,7 +118,7 @@ def test_context_is_normalized_for_claim_key_but_measure_context_stays_exact():
 ])
 def test_malformed_evidence_metadata_is_rejected(field, value):
     with pytest.raises(ValueError):
-        evidence("ev-bad", EvidencePolarity.SUPPORTS, **{field: value})
+        validate_graph(EvidenceGraph(nodes=(evidence("ev-bad", EvidencePolarity.SUPPORTS, **{field: value}),)))
 
 
 def test_same_claim_but_different_units_do_not_trigger_conflict():
@@ -133,3 +133,17 @@ def test_digest_changes_when_graph_content_changes():
     first = EvidenceGraph(nodes=(evidence("ev-1", EvidencePolarity.SUPPORTS),))
     second = EvidenceGraph(nodes=(evidence("ev-1", EvidencePolarity.REFUTES),))
     assert graph_digest(first) != graph_digest(second)
+
+def test_claim_matching_normalizes_unicode_case_and_whitespace():
+    graph = EvidenceGraph(nodes=(
+        evidence("ev-a", EvidencePolarity.SUPPORTS, claim_key="  VACCINATION   reduces hospitalization "),
+        evidence("ev-b", EvidencePolarity.REFUTES, claim_key="vaccination reduces hospitalization"),
+    ))
+    candidates = find_conflict_candidates(graph)
+    assert len(candidates) == 1
+    assert candidates[0].claim_key == "vaccination reduces hospitalization"
+
+
+def test_evidence_requires_source_provenance():
+    with pytest.raises(ValueError, match="source_id"):
+        validate_graph(EvidenceGraph(nodes=(evidence("ev-no-source", EvidencePolarity.SUPPORTS, source_id=None),)))
