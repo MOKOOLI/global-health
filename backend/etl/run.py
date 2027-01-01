@@ -8,6 +8,7 @@
   python -m etl.run annual file.csv --disease breast-cancer ...   # any annual indicator CSV, you name the columns
   python -m etl.run snapshot --out dir     # versioned CSV + datapackage.json + SHA256SUMS for Zenodo/DOI
   python -m etl.run live [--only name]   # refresh every feed in etl/live_feeds.json (scheduler entry point)
+  python -m etl.run provider-contracts  # offline provider contract inventory; no DB or network
   python -m etl.run apikey create --owner x@y.org --tier free|academic|pro  (or revoke --prefix gha_xxxx)
   python -m etl.run demo                 # SYNTHETIC data for development only
   python -m etl.run replay <disease>     # back-test: when would the engine have warned?
@@ -66,6 +67,8 @@ def main() -> None:
     lv.add_argument("--only", action="append", default=[], help="feed name (repeatable)")
     vf = sub.add_parser("validate-feeds", help="validate live feed configuration without connecting to the database")
     vf.add_argument("--path", help="optional feed manifest JSON path (default: etl/live_feeds.json)")
+    pc = sub.add_parser("provider-contracts", help="print offline provider adapter contracts without DB/network access")
+    pc.add_argument("--path", help="optional feed manifest JSON path (default: etl/live_feeds.json)")
     sub.add_parser("db-upgrade", help="apply reviewed Alembic migrations to head")
     sub.add_parser("db-current", help="show the current Alembic database revision")
     sub.add_parser("db-history", help="show available Alembic revisions")
@@ -75,6 +78,16 @@ def main() -> None:
     ak.add_argument("--owner"); ak.add_argument("--tier", default="free"); ak.add_argument("--prefix")
     sub.add_parser("demo")
     args = p.parse_args()
+
+    if args.cmd == "provider-contracts":
+        from pathlib import Path
+        from etl.live import FEEDS
+        from etl.contracts import provider_contract_report
+
+        path = Path(args.path) if args.path else FEEDS
+        report = provider_contract_report(json.loads(path.read_text(encoding="utf-8")))
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
 
     if args.cmd == "validate-feeds":
         from pathlib import Path
