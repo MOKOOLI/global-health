@@ -96,11 +96,18 @@ _CACHE: dict[int, tuple[tuple, Loaded]] = {}
 
 
 def _signature(db: Session, disease_id: int):
-    return tuple(db.execute(
+    weekly = tuple(db.execute(
         select(func.count(SurveillanceWeekly.id), func.max(SurveillanceWeekly.week_start))
         .join(SurveillanceSeries, SurveillanceSeries.id == SurveillanceWeekly.series_id)
         .where(SurveillanceSeries.disease_id == disease_id)
     ).one())
+    provenance = tuple(sorted(db.execute(
+        select(SurveillanceSeries.source_id, Source.is_synthetic)
+        .join(Source, Source.id == SurveillanceSeries.source_id)
+        .where(SurveillanceSeries.disease_id == disease_id)
+        .group_by(SurveillanceSeries.source_id, Source.is_synthetic)
+    ).all()))
+    return weekly, provenance
 
 
 def load_disease(db: Session, disease: Disease) -> Loaded | None:
