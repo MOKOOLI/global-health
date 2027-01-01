@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
+from app.models import Disease, Source  # noqa: E402
 from etl import surveillance as S  # noqa: E402
 from app import surveillance as SV  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
@@ -146,3 +147,18 @@ def test_global_pattern_ignores_ineligible_rows():
     p = SV.pattern(rows)
     assert p["level"] == "single_country"
     assert p["n_epidemic"] == 1
+
+
+def test_surveillance_cache_signature_tracks_source_provenance(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        source = db.query(Source).filter_by(code="TEST").one()
+        before = SV._signature(db, disease.id)
+        source.is_synthetic = True
+        db.commit()
+        after = SV._signature(db, disease.id)
+        source.is_synthetic = False
+        db.commit()
+        restored = SV._signature(db, disease.id)
+    assert before != after
+    assert restored == before
