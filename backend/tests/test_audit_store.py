@@ -55,6 +55,14 @@ def test_append_requires_preprovisioned_chain(db):
     assert verify_persisted_chain(db, "org-a")
 
 
+def test_initialize_chain_is_idempotent_for_an_existing_organization(db):
+    first = initialize_chain(db, "org-a")
+    second = initialize_chain(db, "org-a")
+    assert first.organization_id == second.organization_id == "org-a"
+    assert second.last_sequence == 0
+    assert verify_persisted_chain(db, "org-a")
+
+
 def test_persisted_chain_advances_sequence_and_verifies_head(db):
     initialize_chain(db, "org-a")
     first = _append(db, "evt-1")
