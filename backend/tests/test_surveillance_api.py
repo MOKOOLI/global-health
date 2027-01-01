@@ -14,6 +14,7 @@ from app.main import app  # noqa: E402
 from app.models import Disease, Source  # noqa: E402
 from etl import surveillance as S  # noqa: E402
 from app import surveillance as SV  # noqa: E402
+from app import routes_surv as R  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
 
 START = date(2022, 1, 3)  # a Monday
@@ -196,3 +197,17 @@ def test_historical_replay_and_frames_exclude_synthetic_sources(client):
     assert timeline[-1]["n_reporting"] == 0
     assert all(code == 0 for frame in replay_frames["codes"] for code in frame)
     assert all(level["level"] == "none" for level in replay_frames["levels"])
+
+
+def test_board_cache_signature_tracks_source_provenance(client):
+    with SessionLocal() as db:
+        source = db.query(Source).filter_by(code="TEST").one()
+        before = R._data_sig(db)
+        source.is_synthetic = True
+        db.commit()
+        after = R._data_sig(db)
+        source.is_synthetic = False
+        db.commit()
+        restored = R._data_sig(db)
+    assert before != after
+    assert restored == before
