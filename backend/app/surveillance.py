@@ -254,8 +254,9 @@ def replay(loaded: Loaded) -> list[dict]:
             if i is None:
                 continue
             a = assess(loaded, sd, i)
+            quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
             rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
-                             intro=introduced(loaded, sd, d)))
+                             signal_eligible=quality["eligible"], intro=introduced(loaded, sd, d)))
         p = pattern(rows)
         out.append(dict(week_start=d.isoformat(), **{k: p[k] for k in
                     ("level", "n_epidemic", "n_watch", "n_regions", "n_rising", "n_reporting")}))
@@ -428,9 +429,11 @@ def frames(loaded: Loaded, step: int = 1) -> dict:
                 row_codes.append(0)
                 continue
             a = assess(loaded, sd, i)
-            row_codes.append(PHASE_CODES.index(a.phase))
-            rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
-                             intro=introduced(loaded, sd, d)))
+            quality = signal_quality(sd.y[: i + 1], sd.source_synthetic)
+            row_codes.append(PHASE_CODES.index(a.phase) if quality["eligible"] else 0)
+            if quality["eligible"]:
+                rows.append(dict(iso3=iso, who_region=sd.who_region, phase=a.phase, trend=a.trend, stale=False,
+                                 signal_eligible=True, intro=introduced(loaded, sd, d)))
         p = pattern(rows)
         weeks.append(d.isoformat())
         codes.append(row_codes)
