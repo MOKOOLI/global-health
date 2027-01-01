@@ -106,6 +106,18 @@ export default function Surveillance() {
             <span><b>{num(qualityAudit.data.summary.eligibility_rate * 100, 1)}%</b><small>{T.eligibilityRate}</small></span>
             <span><b>{num(qualityAudit.data.summary.excluded_epidemic_signals, 0)}</b><small>{T.excludedEpi}</small></span>
             <span><b>{num(qualityAudit.data.summary.excluded_watch_signals, 0)}</b><small>{T.excludedWatch}</small></span>
+            <span><b>{num(qualityAudit.data.exclusion_reasons.synthetic_source, 0)}</b><small>{T.excludedBySynthetic}</small></span>
+            <span><b>{num(qualityAudit.data.exclusion_reasons.fewer_than_8_observed_weeks, 0)}</b><small>{T.excludedByWeeks}</small></span>
+            <span><b>{num(qualityAudit.data.exclusion_reasons.coverage_below_70_percent, 0)}</b><small>{T.excludedByCoverage}</small></span>
+          </div>
+          <h3 className="audit-timeline-title">{T.auditTimeline}</h3>
+          <div className="audit-timeline">
+            {qualityAudit.data.timeline.slice(-6).map((point) => (
+              <span key={point.week_start}>
+                <time>{point.week_start}</time>
+                <b>{meta.data?.patterns[point.raw_pattern]?.[L] ?? point.raw_pattern} → {meta.data?.patterns[point.quality_gated_pattern]?.[L] ?? point.quality_gated_pattern}</b>
+              </span>
+            ))}
           </div>
         </details>
       )}
