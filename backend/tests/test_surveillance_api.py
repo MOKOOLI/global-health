@@ -271,7 +271,12 @@ def test_quality_backtest_reports_causal_gate_sensitivity_and_limits(client):
     assert 0.0 <= report["summary"]["eligibility_rate"] <= 1.0
     assert report["timeline"]
     assert report["interpretation"].startswith("Pattern changes measure sensitivity")
+    assert sum(report["raw_pattern_weeks"].values()) == report["summary"]["weeks_evaluated"]
+    assert sum(report["quality_gated_pattern_weeks"].values()) == report["summary"]["weeks_evaluated"]
     assert all("pattern_changed" in point for point in report["timeline"])
+    assert report["timeline"][-1]["week_start"] == max(
+        point["week_start"] for point in report["timeline"]
+    )
 
 
 def test_quality_backtest_all_synthetic_excludes_every_country_week(client):
