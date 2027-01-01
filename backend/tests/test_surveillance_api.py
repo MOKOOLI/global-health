@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app.db import SessionLocal, init_db  # noqa: E402
 from app.main import app  # noqa: E402
 from etl import surveillance as S  # noqa: E402
+from app import surveillance as SV  # noqa: E402
 from etl.reference import seed_all  # noqa: E402
 
 START = date(2022, 1, 3)  # a Monday
@@ -109,3 +110,39 @@ def test_parse_nndss_rows():
 def test_parse_delphi_rejects_error_payload():
     with pytest.raises(ValueError):
         S.parse_delphi_fluview(dict(result=-2, message="no results"))
+
+
+
+def test_signal_quality_excludes_synthetic_sources():
+    quality = S.signal_quality(np.asarray([10.0] * 26), source_synthetic=True)
+    assert quality["eligible"] is False
+    assert quality["status"] == "synthetic"
+    assert quality["reason"] == "synthetic_source"
+
+
+def test_signal_quality_requires_eight_observations_and_seventy_percent_coverage():
+    sparse = np.asarray([10.0, np.nan, np.nan, 10.0, np.nan, 10.0, np.nan, 10.0, np.nan, 10.0])
+    q_sparse = S.signal_quality(sparse)
+    assert q_sparse["eligible"] is False
+    assert q_sparse["reason"] == "fewer_than_8_observed_weeks"
+
+    low_coverage = np.asarray([10.0] * 8 + [np.nan] * 4)
+    q_low = S.signal_quality(low_coverage)
+    assert q_low["eligible"] is False
+    assert q_low["reason"] == "coverage_below_70_percent"
+
+    complete = S.signal_quality(np.asarray([10.0] * 26))
+    assert complete["eligible"] is True
+    assert complete["coverage"] == 1.0
+
+
+def test_global_pattern_ignores_ineligible_rows():
+    rows = [
+        {"iso3": "AAA", "who_region": "AFRO", "phase": "epidemic", "trend": "rising",
+         "stale": False, "signal_eligible": False, "intro": False},
+        {"iso3": "BBB", "who_region": "EURO", "phase": "epidemic", "trend": "rising",
+         "stale": False, "signal_eligible": True, "intro": False},
+    ]
+    p = SV.pattern(rows)
+    assert p["level"] == "single_country"
+    assert p["n_epidemic"] == 1
