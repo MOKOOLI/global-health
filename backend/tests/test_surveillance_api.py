@@ -255,3 +255,52 @@ def test_signal_quality_rejects_non_positive_window(window):
 def test_signal_quality_rejects_non_vector_input():
     with pytest.raises(ValueError, match="one-dimensional"):
         SV.signal_quality(np.ones((2, 8)))
+
+
+def test_quality_backtest_reports_causal_gate_sensitivity_and_limits(client):
+    response = client.get("/api/surveillance/mpox/quality-backtest?step=5")
+    assert response.status_code == 200
+    report = response.json()
+    assert report["method"] == "causal_historical_quality_sensitivity"
+    assert report["thresholds"]["minimum_observed_weeks"] == 8
+    assert report["thresholds"]["minimum_coverage"] == 0.70
+    assert report["summary"]["country_weeks"] > 0
+    assert 0.0 <= report["summary"]["eligibility_rate"] <= 1.0
+    assert report["timeline"]
+    assert report["interpretation"].startswith("Pattern changes measure sensitivity")
+    assert all("pattern_changed" in point for point in report["timeline"])
+
+
+def test_quality_backtest_all_synthetic_excludes_every_country_week(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        sources = db.query(Source).all()
+        original_flags = {source.id: source.is_synthetic for source in sources}
+        try:
+            for source in sources:
+                source.is_synthetic = True
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+            loaded = SV.load_disease(db, disease)
+            report = SV.quality_backtest(loaded, step=3)
+        finally:
+            for source in sources:
+                source.is_synthetic = original_flags[source.id]
+            db.commit()
+            SV._CACHE.pop(disease.id, None)
+
+    summary = report["summary"]
+    assert summary["country_weeks"] > 0
+    assert summary["eligible_country_weeks"] == 0
+    assert summary["excluded_country_weeks"] == summary["country_weeks"]
+    assert report["exclusion_reasons"]["synthetic_source"] == summary["country_weeks"]
+    assert set(report["quality_gated_pattern_weeks"]) == {"none"}
+    assert summary["weeks_with_pattern_change"] > 0
+
+
+def test_quality_backtest_rejects_non_positive_step(client):
+    with SessionLocal() as db:
+        disease = db.query(Disease).filter_by(slug="mpox").one()
+        loaded = SV.load_disease(db, disease)
+        with pytest.raises(ValueError, match="positive integer"):
+            SV.quality_backtest(loaded, step=0)
